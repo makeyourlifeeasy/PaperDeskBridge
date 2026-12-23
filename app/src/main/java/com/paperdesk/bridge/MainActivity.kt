@@ -1,15 +1,12 @@
 package com.paperdesk.bridge
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -18,78 +15,130 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
-    private lateinit var permissionBadgeText: TextView
-    private lateinit var permissionStatusText: TextView
-    private lateinit var allowedAppsSummaryText: TextView
-    private lateinit var statusFeedbackText: TextView
 
+    // Shared top tabs
     private lateinit var tabBridgeBtn: Button
     private lateinit var tabSettingsBtn: Button
     private lateinit var bridgeTabView: ScrollView
     private lateinit var settingsTabView: LinearLayout
-    private lateinit var settingsUrlText: TextView
-    private lateinit var settingsMessageText: TextView
-    private lateinit var settingsRetryBtn: Button
-    private lateinit var settingsWebView: WebView
+
+    // Tab 1: Alerts & Bridge views
+    private lateinit var permissionBadgeText: TextView
+    private lateinit var permissionStatusText: TextView
+    private lateinit var allowedAppsSummaryText: TextView
+    private lateinit var statusFeedbackText: TextView
     private lateinit var ipInput: EditText
     private lateinit var portInput: EditText
     private lateinit var tokenInput: EditText
 
-    private var activeTab: String = "bridge"
-    private var settingsLoadedUrl: String = ""
-    private var settingsHasError: Boolean = false
-    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    // Tab 2: Native Kindle Settings views
+    private lateinit var settingsSyncText: TextView
+    private lateinit var settingsNoticeCard: LinearLayout
+    private lateinit var settingsNoticeText: TextView
+    private lateinit var settingsRetryBtn: Button
+    private lateinit var settingsScrollView: ScrollView
+    private val subTabBtns = mutableMapOf<String, Button>()
+    private val subTabPanels = mutableMapOf<String, LinearLayout>()
 
-    private val fileChooserLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val cb = fileUploadCallback
-            fileUploadCallback = null
-            if (cb == null) return@registerForActivityResult
-            if (result.resultCode == Activity.RESULT_OK) {
-                val data = result.data
-                val uri = data?.data
-                if (uri != null) {
-                    cb.onReceiveValue(arrayOf(uri))
-                } else {
-                    val clip = data?.clipData
-                    if (clip != null && clip.itemCount > 0) {
-                        val uris = Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
-                        cb.onReceiveValue(uris)
-                    } else {
-                        cb.onReceiveValue(null)
-                    }
-                }
-            } else {
-                cb.onReceiveValue(null)
-            }
-        }
+    // Dynamic state bindings for Kindle settings
+    private var activeTab: String = "bridge"
+    private var activeSubTab: String = "clock"
+    private var currentConfig: JSONObject = JSONObject()
+    private var hasLoadedConfig: Boolean = false
+    private var isSyncingUi: Boolean = false
+
+    private val themeButtons = mutableMapOf<String, Button>()
+    private val popupTimerButtons = mutableMapOf<Int, Button>()
+    private val orientationButtons = mutableMapOf<String, Button>()
+    private val tempUnitButtons = mutableMapOf<String, Button>()
+    private val windUnitButtons = mutableMapOf<String, Button>()
+    private val switchBinders = mutableMapOf<String, Switch>()
+    private val valueBinders = mutableMapOf<String, TextView>()
+
+    private lateinit var frontlightSeek: SeekBar
+    private lateinit var frontlightValueText: TextView
+    private lateinit var uiScaleSeek: SeekBar
+    private lateinit var uiScaleValueText: TextView
+    private lateinit var noteInput: EditText
+    private lateinit var cityInput: EditText
+    private lateinit var latInput: EditText
+    private lateinit var lonInput: EditText
+    private lateinit var wellnessTextInput: EditText
+
+    private val clockThemes = listOf(
+        Pair("mountains", "Mountains"),
+        Pair("celestial", "Celestial"),
+        Pair("swiss", "Swiss Minimal"),
+        Pair("braun", "Braun Desk"),
+        Pair("stacked", "Stacked"),
+        Pair("bauhaus", "Bauhaus"),
+        Pair("typographic", "Typographic"),
+        Pair("hybrid", "Hybrid"),
+        Pair("flip", "Flip Clock"),
+        Pair("zen", "Zen Circle"),
+        Pair("rail", "Station Rail"),
+        Pair("orbital", "Orbital"),
+        Pair("wordclock", "Word Clock"),
+        Pair("calendar", "Calendar"),
+        Pair("artframe", "Art Frame")
+    )
+
+    private val clockFonts = listOf(
+        Pair("geometric", "Geometric"),
+        Pair("condensed", "Condensed"),
+        Pair("mono", "Monospace"),
+        Pair("serif", "Serif")
+    )
+
+    private val frameStyles = listOf(
+        Pair("rounded", "Rounded"),
+        Pair("swiss", "Swiss"),
+        Pair("bookplate", "Bookplate")
+    )
+
+    private val panelNames = listOf(
+        Pair("weather", "Weather"),
+        Pair("calendar", "Calendar"),
+        Pair("smarthome", "Smart Home"),
+        Pair("printers", "3D Printers"),
+        Pair("aqi", "Air Quality"),
+        Pair("tasks", "Tasks"),
+        Pair("focus", "Focus Timer"),
+        Pair("quote", "Daily Quote"),
+        Pair("habits", "Habits"),
+        Pair("media", "Now Playing"),
+        Pair("notifications", "Notifications")
+    )
+
+    private val popupTimerOptions = listOf(
+        Pair(10, "10s"),
+        Pair(15, "15s"),
+        Pair(30, "30s"),
+        Pair(60, "1 min"),
+        Pair(120, "2 min"),
+        Pair(300, "5 min")
+    )
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -116,6 +165,24 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             bottomMargin = dp(12)
+        }
+    }
+
+    private fun addCardTitle(card: LinearLayout, title: String, subtitle: String? = null) {
+        card.addView(TextView(this).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            if (subtitle == null) setPadding(0, 0, 0, dp(6))
+        })
+        if (subtitle != null) {
+            card.addView(TextView(this).apply {
+                text = subtitle
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(Color.parseColor("#64748B"))
+                setPadding(0, dp(2), 0, dp(8))
+            })
         }
     }
 
@@ -146,7 +213,7 @@ class MainActivity : AppCompatActivity() {
         textHex: String,
         strokeHex: String? = null,
         heightDp: Int = 44,
-        textSizeSp: Float = 13.5f,
+        textSizeSp: Float = 13f,
         onClick: () -> Unit
     ): Button = Button(this).apply {
         text = label
@@ -159,7 +226,7 @@ class MainActivity : AppCompatActivity() {
         setTypeface(null, Typeface.BOLD)
         minHeight = dp(heightDp)
         minimumHeight = dp(heightDp)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
+        setPadding(dp(10), dp(6), dp(10), dp(6))
         setOnClickListener { onClick() }
     }
 
@@ -178,8 +245,9 @@ class MainActivity : AppCompatActivity() {
         label: String,
         initialValue: Boolean,
         isLast: Boolean = false,
+        configKey: String? = null,
         onToggle: (Boolean) -> Unit
-    ) {
+    ): Switch {
         val sw = Switch(this).apply {
             text = label
             isChecked = initialValue
@@ -193,12 +261,148 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            setOnCheckedChangeListener { _, checked -> onToggle(checked) }
+            setOnCheckedChangeListener { _, checked ->
+                if (!isSyncingUi) {
+                    onToggle(checked)
+                }
+            }
         }
         parent.addView(sw)
+        if (configKey != null) {
+            switchBinders[configKey] = sw
+        }
         if (!isLast) {
             addDivider(parent)
         }
+        return sw
+    }
+
+    private fun addPickerRow(
+        parent: LinearLayout,
+        label: String,
+        configKey: String,
+        initialDisplay: String,
+        isLast: Boolean = false,
+        onTap: () -> Unit
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setPadding(0, dp(8), 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { onTap() }
+        }
+        row.addView(TextView(this).apply {
+            text = label
+            setTextColor(Color.parseColor("#0F172A"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10)
+            }
+        })
+        val valueView = TextView(this).apply {
+            text = initialDisplay
+            setTextColor(Color.parseColor("#0B5CAD"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(null, Typeface.BOLD)
+            background = roundedBox("#EFF6FF", 8f, "#BFDBFE", 1)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        valueBinders[configKey] = valueView
+        row.addView(valueView)
+        parent.addView(row)
+        if (!isLast) {
+            addDivider(parent)
+        }
+    }
+
+    private fun addButtonGrid(
+        parent: LinearLayout,
+        cols: Int,
+        buttons: List<Button>,
+        bottomGapDp: Int = 0
+    ) {
+        var idx = 0
+        while (idx < buttons.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = if (idx + cols < buttons.size) dp(8) else dp(bottomGapDp)
+                }
+            }
+            for (c in 0 until cols) {
+                if (idx < buttons.size) {
+                    val btn = buttons[idx]
+                    btn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                        if (c < cols - 1) marginEnd = dp(8)
+                    }
+                    row.addView(btn)
+                    idx++
+                } else {
+                    row.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                    })
+                }
+            }
+            parent.addView(row)
+        }
+    }
+
+    private fun makeSegmentedPair(
+        options: List<Pair<String, String>>,
+        store: MutableMap<String, Button>,
+        onSelect: (String) -> Unit
+    ): LinearLayout {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = roundedBox("#EEF2F7", 10f, "#D6E0EC", 1)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        options.forEach { (key, label) ->
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                stateListAnimator = null
+                elevation = 0f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTypeface(null, Typeface.BOLD)
+                minHeight = dp(36)
+                minimumHeight = dp(36)
+                setPadding(dp(6), dp(4), dp(6), dp(4))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { onSelect(key) }
+            }
+            store[key] = btn
+            wrap.addView(btn)
+        }
+        return wrap
+    }
+
+    private fun showChoiceDialog(
+        title: String,
+        labels: Array<String>,
+        currentIndex: Int,
+        onChosen: (Int) -> Unit
+    ) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(labels, currentIndex) { dialog, which ->
+                dialog.dismiss()
+                onChosen(which)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -213,7 +417,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Safely pad around status bar, display cutout, gesture bar, and keyboard on Android 8-16
         ViewCompat.setOnApplyWindowInsetsListener(shell) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -224,7 +427,7 @@ class MainActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
-        // Compact single top bar: Brand + 2-segment switcher (Alerts | Settings)
+        // Single compact top bar: Brand + 2-segment switcher (Alerts | Kindle Settings)
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -235,15 +438,13 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-
-        val brandText = TextView(this).apply {
+        topBar.addView(TextView(this).apply {
             text = "PaperDesk"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
             setTypeface(null, Typeface.BOLD)
             setPadding(0, 0, dp(12), 0)
-        }
-        topBar.addView(brandText)
+        })
 
         val segmented = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -251,7 +452,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(3), dp(3), dp(3), dp(3))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-
         tabBridgeBtn = Button(this).apply {
             text = "Alerts"
             isAllCaps = false
@@ -295,7 +495,31 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // TAB 1: Bridge & Alerts (clean mobile card layout)
+        bridgeTabView = buildAlertsTab()
+        settingsTabView = buildNativeKindleSettingsTab()
+
+        contentFrame.addView(bridgeTabView)
+        contentFrame.addView(settingsTabView)
+        shell.addView(contentFrame)
+
+        setContentView(shell)
+        updateTabStyles()
+        updateSubTabStyles()
+        refreshStatus()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (activeTab == "settings") {
+                    switchTab("bridge")
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+    }
+
+    private fun buildAlertsTab(): ScrollView {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(24))
@@ -332,12 +556,7 @@ class MainActivity : AppCompatActivity() {
         }
         accessCard.addView(permissionStatusText)
         accessCard.addView(
-            makeButton(
-                label = "Open Notification Access",
-                fillHex = "#F1F5F9",
-                textHex = "#0F172A",
-                strokeHex = "#CBD5E1"
-            ) {
+            makeButton("Open Notification Access", "#F1F5F9", "#0F172A", "#CBD5E1") {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
         )
@@ -345,18 +564,7 @@ class MainActivity : AppCompatActivity() {
 
         // Card 2: Kindle Connection
         val connCard = makeCard()
-        connCard.addView(TextView(this).apply {
-            text = "Kindle Connection"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-        })
-        connCard.addView(TextView(this).apply {
-            text = "Home Wi-Fi only — zero analytics, zero internet traffic."
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(Color.parseColor("#64748B"))
-            setPadding(0, dp(2), 0, dp(6))
-        })
+        addCardTitle(connCard, "Kindle Connection", "Home Wi-Fi only — zero analytics, zero internet traffic.")
 
         val ipPortRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -373,9 +581,9 @@ class MainActivity : AppCompatActivity() {
         }
         ipCol.addView(makeLabel("Kindle Local IP"))
         ipInput = makeInput(
-            hintText = "192.168.1.45",
-            value = PrefsStore.getKindleIp(this),
-            type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            "192.168.1.45",
+            PrefsStore.getKindleIp(this),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         )
         ipCol.addView(ipInput)
 
@@ -385,9 +593,9 @@ class MainActivity : AppCompatActivity() {
         }
         portCol.addView(makeLabel("Port"))
         portInput = makeInput(
-            hintText = "8088",
-            value = PrefsStore.getKindlePort(this).toString(),
-            type = InputType.TYPE_CLASS_NUMBER
+            "8088",
+            PrefsStore.getKindlePort(this).toString(),
+            InputType.TYPE_CLASS_NUMBER
         )
         portCol.addView(portInput)
         ipPortRow.addView(ipCol)
@@ -396,9 +604,9 @@ class MainActivity : AppCompatActivity() {
 
         connCard.addView(makeLabel("Pairing Token"))
         tokenInput = makeInput(
-            hintText = "pd_...",
-            value = PrefsStore.getToken(this),
-            type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            "pd_...",
+            PrefsStore.getToken(this),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         )
         connCard.addView(tokenInput)
 
@@ -419,24 +627,14 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(12)
             }
         }
-        val saveBtn = makeButton(
-            label = "Save",
-            fillHex = "#F1F5F9",
-            textHex = "#0F172A",
-            strokeHex = "#CBD5E1"
-        ) {
+        val saveBtn = makeButton("Save", "#F1F5F9", "#0F172A", "#CBD5E1") {
             saveConnectionFieldsIfValid(showError = true)
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(8)
             }
         }
-        val testBtn = makeButton(
-            label = "Test Alert",
-            fillHex = "#EFF6FF",
-            textHex = "#0B5CAD",
-            strokeHex = "#BFDBFE"
-        ) {
+        val testBtn = makeButton("Test Alert", "#EFF6FF", "#0B5CAD", "#BFDBFE") {
             if (!saveConnectionFieldsIfValid(showError = true)) return@makeButton
             val ip = PrefsStore.getKindleIp(this@MainActivity)
             val p = PrefsStore.getKindlePort(this@MainActivity)
@@ -462,12 +660,7 @@ class MainActivity : AppCompatActivity() {
         actionRow.addView(testBtn)
         connCard.addView(actionRow)
 
-        val openSettingsBtn = makeButton(
-            label = "Open Kindle Settings",
-            fillHex = "#0B7EE6",
-            textHex = "#FFFFFF",
-            heightDp = 46
-        ) {
+        val openSettingsBtn = makeButton("Open Kindle Settings", "#0B7EE6", "#FFFFFF", heightDp = 46) {
             if (saveConnectionFieldsIfValid(showError = true)) {
                 switchTab("settings")
             }
@@ -484,13 +677,7 @@ class MainActivity : AppCompatActivity() {
 
         // Card 3: Forwarding & Sync Toggles
         val syncCard = makeCard()
-        syncCard.addView(TextView(this).apply {
-            text = "Forwarding & Sync"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-            setPadding(0, 0, 0, dp(4))
-        })
+        addCardTitle(syncCard, "Forwarding & Sync")
         addSwitchRow(syncCard, "Forward phone notifications", PrefsStore.isEnabled(this)) {
             PrefsStore.setEnabled(this, it)
         }
@@ -528,33 +715,23 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(syncCard)
 
-        // Card 4: Allowed Apps Allowlist
+        // Card 4: Allowed Apps
         val appsCard = makeCard()
-        appsCard.addView(TextView(this).apply {
-            text = "Allowed Apps"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-        })
+        addCardTitle(appsCard, "Allowed Apps")
         allowedAppsSummaryText = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(Color.parseColor("#475569"))
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(0, 0, 0, dp(12))
         }
         appsCard.addView(allowedAppsSummaryText)
         appsCard.addView(
-            makeButton(
-                label = "Choose Allowed Apps",
-                fillHex = "#F1F5F9",
-                textHex = "#0F172A",
-                strokeHex = "#CBD5E1"
-            ) {
+            makeButton("Choose Allowed Apps", "#F1F5F9", "#0F172A", "#CBD5E1") {
                 openAppPickerDialog()
             }
         )
         root.addView(appsCard)
 
-        bridgeTabView = ScrollView(this).apply {
+        return ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -562,10 +739,10 @@ class MainActivity : AppCompatActivity() {
             )
             addView(root)
         }
-        contentFrame.addView(bridgeTabView)
+    }
 
-        // TAB 2: Embedded Kindle Settings (mobile-fitted WebView locked to Kindle IP:Port)
-        settingsTabView = LinearLayout(this).apply {
+    private fun buildNativeKindleSettingsTab(): LinearLayout {
+        val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             setBackgroundColor(Color.parseColor("#EEF2F7"))
@@ -575,40 +752,83 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val toolbar = LinearLayout(this).apply {
+        // Sync bar: status + Refresh button
+        val syncBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.WHITE)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        settingsUrlText = TextView(this).apply {
-            text = "Kindle Settings"
+        settingsSyncText = TextView(this).apply {
+            text = "Not synced yet"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(Color.parseColor("#334155"))
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#475569"))
             ellipsize = TextUtils.TruncateAt.END
             isSingleLine = true
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(8)
             }
         }
-        val reloadBtn = makeButton(
-            label = "Reload",
-            fillHex = "#EFF6FF",
-            textHex = "#0B5CAD",
-            strokeHex = "#BFDBFE",
-            heightDp = 32,
-            textSizeSp = 12f
-        ) {
-            loadKindleSettingsPage(forceReload = true)
+        val refreshBtn = makeButton("Sync", "#EFF6FF", "#0B5CAD", "#BFDBFE", heightDp = 32, textSizeSp = 12f) {
+            fetchKindleConfig()
         }
-        toolbar.addView(settingsUrlText)
-        toolbar.addView(reloadBtn)
-        settingsTabView.addView(toolbar)
-        settingsTabView.addView(View(this).apply {
+        syncBar.addView(settingsSyncText)
+        syncBar.addView(refreshBtn)
+        wrapper.addView(syncBar)
+
+        // 4-column equal-width section switcher — zero horizontal swiping on any phone
+        val subBarWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(12), dp(0), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val subSeg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = roundedBox("#EEF2F7", 10f, "#D6E0EC", 1)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        listOf(
+            Pair("clock", "Clock"),
+            Pair("display", "Display"),
+            Pair("alerts", "Alerts"),
+            Pair("more", "More")
+        ).forEach { (key, label) ->
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                stateListAnimator = null
+                elevation = 0f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTypeface(null, Typeface.BOLD)
+                minHeight = dp(34)
+                minimumHeight = dp(34)
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    activeSubTab = key
+                    updateSubTabStyles()
+                    settingsScrollView.scrollTo(0, 0)
+                }
+            }
+            subTabBtns[key] = btn
+            subSeg.addView(btn)
+        }
+        subBarWrap.addView(subSeg)
+        wrapper.addView(subBarWrap)
+        wrapper.addView(View(this).apply {
             setBackgroundColor(Color.parseColor("#D6E0EC"))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -616,7 +836,13 @@ class MainActivity : AppCompatActivity() {
             )
         })
 
-        val noticeRow = LinearLayout(this).apply {
+        val scrollBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(28))
+        }
+
+        // Inline offline/error card
+        settingsNoticeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBox("#FFFBEB", 12f, "#FCD34D", 1)
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -625,21 +851,15 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                setMargins(dp(12), dp(10), dp(12), dp(4))
+                bottomMargin = dp(12)
             }
         }
-        settingsMessageText = TextView(this).apply {
+        settingsNoticeText = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(Color.parseColor("#78350F"))
         }
-        settingsRetryBtn = makeButton(
-            label = "Retry Connection",
-            fillHex = "#B45309",
-            textHex = "#FFFFFF",
-            heightDp = 38,
-            textSizeSp = 12.5f
-        ) {
-            loadKindleSettingsPage(forceReload = true)
+        settingsRetryBtn = makeButton("Retry Connection", "#B45309", "#FFFFFF", heightDp = 38, textSizeSp = 12.5f) {
+            fetchKindleConfig()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -648,34 +868,581 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(8)
             }
         }
-        noticeRow.addView(settingsMessageText)
-        noticeRow.addView(settingsRetryBtn)
-        settingsTabView.addView(noticeRow)
+        settingsNoticeCard.addView(settingsNoticeText)
+        settingsNoticeCard.addView(settingsRetryBtn)
+        scrollBody.addView(settingsNoticeCard)
 
-        settingsWebView = createLockedKindleWebView(noticeRow)
-        settingsTabView.addView(settingsWebView)
+        val clockPanel = buildClockSubTab()
+        val displayPanel = buildDisplaySubTab()
+        val alertsPanel = buildKindleAlertsSubTab()
+        val morePanel = buildMoreSubTab()
 
-        contentFrame.addView(settingsTabView)
-        shell.addView(contentFrame)
+        subTabPanels["clock"] = clockPanel
+        subTabPanels["display"] = displayPanel
+        subTabPanels["alerts"] = alertsPanel
+        subTabPanels["more"] = morePanel
 
-        setContentView(shell)
-        updateTabStyles()
-        refreshStatus()
+        scrollBody.addView(clockPanel)
+        scrollBody.addView(displayPanel)
+        scrollBody.addView(alertsPanel)
+        scrollBody.addView(morePanel)
 
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (activeTab == "settings") {
-                    if (settingsWebView.canGoBack()) {
-                        settingsWebView.goBack()
-                    } else {
-                        switchTab("bridge")
-                    }
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                }
+        settingsScrollView = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+            addView(scrollBody)
+        }
+        wrapper.addView(settingsScrollView)
+        return wrapper
+    }
+
+    private fun buildClockSubTab(): LinearLayout {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // Quick Actions Card
+        val quickCard = makeCard()
+        addCardTitle(quickCard, "Quick Actions")
+        val quickButtons = listOf(
+            makeButton("Fullscreen", "#F1F5F9", "#0F172A", "#CBD5E1") { triggerQuickAction("/api/fullscreen", "Toggled fullscreen") },
+            makeButton("Light / Dark", "#F1F5F9", "#0F172A", "#CBD5E1") { triggerQuickAction("/api/invert", "Toggled E-Ink contrast") },
+            makeButton("Rotate", "#F1F5F9", "#0F172A", "#CBD5E1") { triggerQuickAction("/api/orientation", "Rotated screen") },
+            makeButton("Next Panel", "#F1F5F9", "#0F172A", "#CBD5E1") { triggerQuickAction("/api/panel", "Switched panel") },
+            makeButton("Refresh Data", "#EFF6FF", "#0B5CAD", "#BFDBFE") { triggerQuickAction("/api/refresh", "Refreshing Kindle data...") },
+            makeButton("Clear Alerts", "#FEF2F2", "#B91C1C", "#FECACA") { triggerQuickAction("/api/notify/clear", "Cleared notifications") }
+        )
+        addButtonGrid(quickCard, 2, quickButtons)
+        panel.addView(quickCard)
+
+        // Clock Theme Card (2-col grid)
+        val themeCard = makeCard()
+        addCardTitle(themeCard, "Clock Theme", "Tap any style to update your Kindle right away.")
+        val tButtons = clockThemes.map { (key, label) ->
+            val btn = makeButton(label, "#F8FAFC", "#1E293B", "#CBD5E1", heightDp = 46, textSizeSp = 12.5f) {
+                patchConfig(JSONObject().put("clock_theme", key), "Theme: $label")
             }
+            themeButtons[key] = btn
+            btn
+        }
+        addButtonGrid(themeCard, 2, tButtons)
+        panel.addView(themeCard)
+
+        // Clock Style & Options Card
+        val optCard = makeCard()
+        addCardTitle(optCard, "Clock Options")
+        addPickerRow(optCard, "Clock Font", "clock_font", "Geometric") {
+            val cur = currentConfig.optString("clock_font", "geometric")
+            val labels = clockFonts.map { it.second }.toTypedArray()
+            val idx = clockFonts.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+            showChoiceDialog("Clock Font", labels, idx) { which ->
+                val chosen = clockFonts[which]
+                patchConfig(JSONObject().put("clock_font", chosen.first), "Font: ${chosen.second}")
+            }
+        }
+        addPickerRow(optCard, "Frame Style", "clock_frame_style", "Rounded") {
+            val cur = currentConfig.optString("clock_frame_style", "rounded")
+            val labels = frameStyles.map { it.second }.toTypedArray()
+            val idx = frameStyles.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+            showChoiceDialog("Clock Frame Style", labels, idx) { which ->
+                val chosen = frameStyles[which]
+                patchConfig(JSONObject().put("clock_frame_style", chosen.first), "Frame: ${chosen.second}")
+            }
+        }
+        addSwitchRow(optCard, "24-hour time format", false, configKey = "use_24h") {
+            patchConfig(JSONObject().put("use_24h", it))
+        }
+        addSwitchRow(optCard, "Show world clock strip", false, configKey = "show_world_clock") {
+            patchConfig(JSONObject().put("show_world_clock", it))
+        }
+        addSwitchRow(optCard, "Fullscreen clock mode", false, configKey = "clock_fullscreen") {
+            patchConfig(JSONObject().put("clock_fullscreen", it))
+        }
+        addSwitchRow(optCard, "Show info in fullscreen", true, configKey = "show_fullscreen_telemetry") {
+            patchConfig(JSONObject().put("show_fullscreen_telemetry", it))
+        }
+        addSwitchRow(optCard, "Gallery mode", false, configKey = "gallery_mode") {
+            patchConfig(JSONObject().put("gallery_mode", it))
+        }
+        addSwitchRow(optCard, "Photo frame mode", false, configKey = "photo_frame_mode") {
+            patchConfig(JSONObject().put("photo_frame_mode", it))
+        }
+        addSwitchRow(optCard, "Weather-reactive art", true, isLast = true, configKey = "weather_reactive_art") {
+            patchConfig(JSONObject().put("weather_reactive_art", it))
+        }
+        panel.addView(optCard)
+
+        return panel
+    }
+
+    private fun buildDisplaySubTab(): LinearLayout {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+
+        val screenCard = makeCard()
+        addCardTitle(screenCard, "Screen & Brightness")
+        screenCard.addView(makeLabel("Orientation"))
+        screenCard.addView(makeSegmentedPair(
+            listOf(Pair("landscape", "Landscape"), Pair("portrait", "Portrait")),
+            orientationButtons
+        ) { key ->
+            patchConfig(JSONObject().put("orientation", key), "Orientation updated")
         })
+
+        val flHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, dp(2))
+        }
+        flHead.addView(TextView(this).apply {
+            text = "Frontlight Level"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#334155"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        frontlightValueText = TextView(this).apply {
+            text = "10 / 24"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0B5CAD"))
+        }
+        flHead.addView(frontlightValueText)
+        screenCard.addView(flHead)
+
+        frontlightSeek = SeekBar(this).apply {
+            max = 24
+            progress = 10
+            setPadding(dp(4), dp(6), dp(4), dp(8))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    frontlightValueText.text = "$progress / 24"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    if (!isSyncingUi && seekBar != null) {
+                        patchConfig(JSONObject().put("frontlight_level", seekBar.progress), "Brightness: ${seekBar.progress}")
+                    }
+                }
+            })
+        }
+        screenCard.addView(frontlightSeek)
+
+        val scHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        scHead.addView(TextView(this).apply {
+            text = "UI Scale"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#334155"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        uiScaleValueText = TextView(this).apply {
+            text = "100%"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0B5CAD"))
+        }
+        scHead.addView(uiScaleValueText)
+        screenCard.addView(scHead)
+
+        uiScaleSeek = SeekBar(this).apply {
+            max = 9
+            progress = 4
+            setPadding(dp(4), dp(6), dp(4), dp(10))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val pct = 80 + (progress * 5)
+                    uiScaleValueText.text = "$pct%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    if (!isSyncingUi && seekBar != null) {
+                        val scale = (80 + (seekBar.progress * 5)) / 100.0
+                        patchConfig(JSONObject().put("ui_scale", scale), "Scale: ${80 + seekBar.progress * 5}%")
+                    }
+                }
+            })
+        }
+        screenCard.addView(uiScaleSeek)
+
+        addDivider(screenCard)
+        addSwitchRow(screenCard, "Dark E-Ink mode (inverted)", false, configKey = "inverted") {
+            patchConfig(JSONObject().put("inverted", it))
+        }
+        addSwitchRow(screenCard, "Keep Kindle awake", true, configKey = "keep_awake") {
+            patchConfig(JSONObject().put("keep_awake", it))
+        }
+        addSwitchRow(screenCard, "Auto-start on KOReader launch", false, configKey = "autostart_on_launch") {
+            patchConfig(JSONObject().put("autostart_on_launch", it))
+        }
+        addSwitchRow(screenCard, "Show quick control bar", true, configKey = "show_quick_control_bar") {
+            patchConfig(JSONObject().put("show_quick_control_bar", it))
+        }
+        addSwitchRow(screenCard, "Show top status strip", true, configKey = "show_status_strip") {
+            patchConfig(JSONObject().put("show_status_strip", it))
+        }
+        addPickerRow(screenCard, "Full Screen Refresh", "full_refresh_minutes", "15 min", isLast = true) {
+            val opts = listOf(1, 5, 10, 15, 30, 60)
+            val labels = opts.map { "$it min" }.toTypedArray()
+            val cur = currentConfig.optInt("full_refresh_minutes", 15)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Full Refresh Interval", labels, idx) { which ->
+                patchConfig(JSONObject().put("full_refresh_minutes", opts[which]), "Full refresh: ${opts[which]} min")
+            }
+        }
+        panel.addView(screenCard)
+
+        val nightCard = makeCard()
+        addCardTitle(nightCard, "Night Mode & Battery Saver")
+        addSwitchRow(nightCard, "Automatic night schedule", false, configKey = "night_schedule_auto") { checked ->
+            patchConfig(JSONObject().put("night_schedule_mode", if (checked) "auto" else "manual"))
+        }
+        addPickerRow(nightCard, "Night Start Hour", "night_start_hour", "22:00") {
+            pickHour("Night Start Hour", currentConfig.optInt("night_start_hour", 22)) { h ->
+                patchConfig(JSONObject().put("night_start_hour", h))
+            }
+        }
+        addPickerRow(nightCard, "Night End Hour", "night_end_hour", "06:00") {
+            pickHour("Night End Hour", currentConfig.optInt("night_end_hour", 6)) { h ->
+                patchConfig(JSONObject().put("night_end_hour", h))
+            }
+        }
+        addSwitchRow(nightCard, "Auto-invert at night", true, configKey = "auto_night_invert") {
+            patchConfig(JSONObject().put("auto_night_invert", it))
+        }
+        addSwitchRow(nightCard, "Auto-dim frontlight at night", true, configKey = "auto_frontlight_dim") {
+            patchConfig(JSONObject().put("auto_frontlight_dim", it))
+        }
+        addSwitchRow(nightCard, "Auto battery saver", false, configKey = "battery_saver_auto") { checked ->
+            patchConfig(JSONObject().put("battery_saver_mode", if (checked) "auto" else "manual"))
+        }
+        addPickerRow(nightCard, "Saver Battery Threshold", "battery_saver_threshold", "20%") {
+            val opts = listOf(10, 15, 20, 25, 30, 40)
+            val labels = opts.map { "$it%" }.toTypedArray()
+            val cur = currentConfig.optInt("battery_saver_threshold", 20)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Battery Saver Threshold", labels, idx) { which ->
+                patchConfig(JSONObject().put("battery_saver_threshold", opts[which]))
+            }
+        }
+        addSwitchRow(nightCard, "Battery saver during night", true, isLast = true, configKey = "battery_saver_at_night") {
+            patchConfig(JSONObject().put("battery_saver_at_night", it))
+        }
+        panel.addView(nightCard)
+
+        return panel
+    }
+
+    private fun buildKindleAlertsSubTab(): LinearLayout {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+
+        // Popup Auto-Dismiss Timer (3x2 grid)
+        val timerCard = makeCard()
+        addCardTitle(timerCard, "Popup Auto-Dismiss Timer", "Applies to phone notifications and system reminders. Tap bottom-right on Kindle anytime to exit.")
+        val timerBtns = popupTimerOptions.map { (secs, label) ->
+            val btn = makeButton(label, "#F8FAFC", "#1E293B", "#CBD5E1", heightDp = 42, textSizeSp = 13f) {
+                patchConfig(JSONObject().put("popup_duration_seconds", secs), "Popup timer: $label")
+            }
+            popupTimerButtons[secs] = btn
+            btn
+        }
+        addButtonGrid(timerCard, 3, timerBtns, bottomGapDp = 6)
+        addDivider(timerCard)
+        addPickerRow(timerCard, "Inbox Expiry Time", "notifications_expire_minutes", "30 min", isLast = true) {
+            val opts = listOf(10, 15, 30, 60, 120, 240)
+            val labels = opts.map { "$it min" }.toTypedArray()
+            val cur = currentConfig.optInt("notifications_expire_minutes", 30)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Notification Expiry", labels, idx) { which ->
+                patchConfig(JSONObject().put("notifications_expire_minutes", opts[which]))
+            }
+        }
+        panel.addView(timerCard)
+
+        // Kindle Notifications & Popups Card
+        val notifyCard = makeCard()
+        addCardTitle(notifyCard, "Notifications & Popups")
+        addSwitchRow(notifyCard, "Enable Kindle notifications", true, configKey = "notifications_enabled") {
+            patchConfig(JSONObject().put("notifications_enabled", it))
+        }
+        addSwitchRow(notifyCard, "Privacy mode (hide message body)", true, configKey = "notifications_privacy_mode") {
+            patchConfig(JSONObject().put("notifications_privacy_mode", it))
+        }
+        addSwitchRow(notifyCard, "Show pop-up banner", true, configKey = "notifications_show_banner") {
+            patchConfig(JSONObject().put("notifications_show_banner", it))
+        }
+        addSwitchRow(notifyCard, "Do Not Disturb on Kindle", false, configKey = "notifications_dnd") {
+            patchConfig(JSONObject().put("notifications_dnd", it))
+        }
+        addSwitchRow(notifyCard, "Block OTP & 2FA codes", true, configKey = "notifications_block_otp") {
+            patchConfig(JSONObject().put("notifications_block_otp", it))
+        }
+        addSwitchRow(notifyCard, "Incoming call full-screen alert", true, configKey = "show_call_overlay") {
+            patchConfig(JSONObject().put("show_call_overlay", it))
+        }
+        addSwitchRow(notifyCard, "Meeting reminder popup", true, configKey = "show_meeting_overlay") {
+            patchConfig(JSONObject().put("show_meeting_overlay", it))
+        }
+        addSwitchRow(notifyCard, "Focus timer completion popup", true, configKey = "show_focus_popup") {
+            patchConfig(JSONObject().put("show_focus_popup", it))
+        }
+        addSwitchRow(notifyCard, "3D printer status alerts", true, isLast = true, configKey = "show_print_alerts") {
+            patchConfig(JSONObject().put("show_print_alerts", it))
+        }
+        panel.addView(notifyCard)
+
+        // Phone Battery Alerts Card
+        val batCard = makeCard()
+        addCardTitle(batCard, "Phone Battery Alerts")
+        addSwitchRow(batCard, "Show phone battery on Kindle", true, configKey = "show_phone_battery") {
+            patchConfig(JSONObject().put("show_phone_battery", it))
+        }
+        addSwitchRow(batCard, "Full charge alert (100%)", true, configKey = "phone_battery_full_alert") {
+            patchConfig(JSONObject().put("phone_battery_full_alert", it))
+        }
+        addSwitchRow(batCard, "Low battery alert", true, configKey = "phone_battery_low_alert") {
+            patchConfig(JSONObject().put("phone_battery_low_alert", it))
+        }
+        addPickerRow(batCard, "Low Battery Threshold", "phone_battery_low_threshold", "15%", isLast = true) {
+            val opts = listOf(5, 10, 15, 20, 25, 30, 40)
+            val labels = opts.map { "$it%" }.toTypedArray()
+            val cur = currentConfig.optInt("phone_battery_low_threshold", 15)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Low Battery Threshold", labels, idx) { which ->
+                patchConfig(JSONObject().put("phone_battery_low_threshold", opts[which]))
+            }
+        }
+        panel.addView(batCard)
+
+        // Wellness Reminders Card
+        val wellCard = makeCard()
+        addCardTitle(wellCard, "Wellness Reminders")
+        addSwitchRow(wellCard, "Enable wellness reminders", true, configKey = "wellness_reminders_enabled") {
+            patchConfig(JSONObject().put("wellness_reminders_enabled", it))
+        }
+        addPickerRow(wellCard, "Interval", "wellness_interval_minutes", "60 min") {
+            val opts = listOf(30, 45, 60, 90, 120)
+            val labels = opts.map { "$it min" }.toTypedArray()
+            val cur = currentConfig.optInt("wellness_interval_minutes", 60)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Reminder Interval", labels, idx) { which ->
+                patchConfig(JSONObject().put("wellness_interval_minutes", opts[which]))
+            }
+        }
+        addPickerRow(wellCard, "Start Hour", "wellness_start_hour", "09:00") {
+            pickHour("Active From", currentConfig.optInt("wellness_start_hour", 9)) { h ->
+                patchConfig(JSONObject().put("wellness_start_hour", h))
+            }
+        }
+        addPickerRow(wellCard, "End Hour", "wellness_end_hour", "21:00") {
+            pickHour("Active Until", currentConfig.optInt("wellness_end_hour", 21)) { h ->
+                patchConfig(JSONObject().put("wellness_end_hour", h))
+            }
+        }
+        addSwitchRow(wellCard, "Drink water reminder", true, configKey = "wellness_water_enabled") {
+            patchConfig(JSONObject().put("wellness_water_enabled", it))
+        }
+        addSwitchRow(wellCard, "Stretch break reminder", true, configKey = "wellness_stretch_enabled") {
+            patchConfig(JSONObject().put("wellness_stretch_enabled", it))
+        }
+        addSwitchRow(wellCard, "Posture check reminder", true, configKey = "wellness_posture_enabled") {
+            patchConfig(JSONObject().put("wellness_posture_enabled", it))
+        }
+        addSwitchRow(wellCard, "20-20-20 eye rest reminder", false, isLast = true, configKey = "wellness_eyes_enabled") {
+            patchConfig(JSONObject().put("wellness_eyes_enabled", it))
+        }
+        wellCard.addView(makeLabel("Custom Reminder Text"))
+        wellnessTextInput = makeInput("Optional short message", "", InputType.TYPE_CLASS_TEXT)
+        wellCard.addView(wellnessTextInput)
+        wellCard.addView(
+            makeButton("Save Custom Reminder", "#F1F5F9", "#0F172A", "#CBD5E1") {
+                patchConfig(JSONObject().put("wellness_custom_text", wellnessTextInput.text.toString().trim()), "Reminder saved")
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+        )
+        panel.addView(wellCard)
+
+        return panel
+    }
+
+    private fun buildMoreSubTab(): LinearLayout {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+
+        // Desk Sticky Note Card
+        val noteCard = makeCard()
+        addCardTitle(noteCard, "Desk Sticky Note", "Pin a quick note directly onto your Kindle dashboard.")
+        noteInput = makeInput("Type a note for your desk...", "", InputType.TYPE_CLASS_TEXT)
+        noteCard.addView(noteInput)
+        val noteBtns = listOf(
+            makeButton("Pin Note", "#0B7EE6", "#FFFFFF") {
+                val txt = noteInput.text.toString().trim()
+                if (txt.isNotEmpty()) {
+                    postActionWithPayload("/api/note", JSONObject().put("text", txt).put("pinned", true), "Note pinned")
+                }
+            },
+            makeButton("Clear Note", "#F1F5F9", "#0F172A", "#CBD5E1") {
+                noteInput.setText("")
+                postActionWithPayload("/api/note", JSONObject().put("text", "").put("pinned", false), "Note cleared")
+            }
+        )
+        val noteRow = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        noteRow.addView(noteBtns[0].apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        })
+        noteRow.addView(noteBtns[1].apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        noteCard.addView(noteRow)
+        panel.addView(noteCard)
+
+        // Weather Location Card
+        val weatherCard = makeCard()
+        addCardTitle(weatherCard, "Weather Location")
+        weatherCard.addView(makeLabel("City Name"))
+        cityInput = makeInput("e.g. Tokyo, Japan", "", InputType.TYPE_CLASS_TEXT)
+        weatherCard.addView(cityInput)
+
+        val coordRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val latCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        }
+        latCol.addView(makeLabel("Latitude"))
+        latInput = makeInput("35.6762", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED)
+        latCol.addView(latInput)
+
+        val lonCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        lonCol.addView(makeLabel("Longitude"))
+        lonInput = makeInput("139.6503", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED)
+        lonCol.addView(lonInput)
+        coordRow.addView(latCol)
+        coordRow.addView(lonCol)
+        weatherCard.addView(coordRow)
+
+        weatherCard.addView(makeLabel("Temperature Unit"))
+        weatherCard.addView(makeSegmentedPair(
+            listOf(Pair("celsius", "Celsius (°C)"), Pair("fahrenheit", "Fahrenheit (°F)")),
+            tempUnitButtons
+        ) { key ->
+            patchConfig(JSONObject().put("temp_unit", key), "Temp unit updated")
+        })
+
+        weatherCard.addView(makeLabel("Wind Unit"))
+        weatherCard.addView(makeSegmentedPair(
+            listOf(Pair("kmh", "km/h"), Pair("mph", "mph")),
+            windUnitButtons
+        ) { key ->
+            patchConfig(JSONObject().put("wind_unit", key), "Wind unit updated")
+        })
+
+        weatherCard.addView(
+            makeButton("Save Location", "#0B7EE6", "#FFFFFF", heightDp = 44) {
+                val obj = JSONObject()
+                val city = cityInput.text.toString().trim()
+                if (city.isNotEmpty()) obj.put("city_name", city)
+                latInput.text.toString().trim().toDoubleOrNull()?.let { obj.put("latitude", it) }
+                lonInput.text.toString().trim().toDoubleOrNull()?.let { obj.put("longitude", it) }
+                if (obj.length() > 0) {
+                    patchConfig(obj, "Weather location saved")
+                }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12); bottomMargin = dp(8) }
+            }
+        )
+
+        addDivider(weatherCard)
+        addPickerRow(weatherCard, "Weather Refresh", "weather_refresh_minutes", "30 min") {
+            val opts = listOf(15, 30, 60, 120)
+            val labels = opts.map { "$it min" }.toTypedArray()
+            val cur = currentConfig.optInt("weather_refresh_minutes", 30)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Weather Refresh Interval", labels, idx) { which ->
+                patchConfig(JSONObject().put("weather_refresh_minutes", opts[which]))
+            }
+        }
+        addSwitchRow(weatherCard, "Show forecast", true, configKey = "show_forecast") {
+            patchConfig(JSONObject().put("show_forecast", it))
+        }
+        addSwitchRow(weatherCard, "Show feels-like temp", true, isLast = true, configKey = "show_feels_like") {
+            patchConfig(JSONObject().put("show_feels_like", it))
+        }
+        panel.addView(weatherCard)
+
+        // Visible Right Panels Card
+        val panelsCard = makeCard()
+        addCardTitle(panelsCard, "Dashboard Panels")
+        addPickerRow(panelsCard, "Default Panel", "default_right_panel", "Weather") {
+            val cur = currentConfig.optString("default_right_panel", "weather")
+            val labels = panelNames.map { it.second }.toTypedArray()
+            val idx = panelNames.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+            showChoiceDialog("Default Right Panel", labels, idx) { which ->
+                val chosen = panelNames[which]
+                patchConfig(JSONObject().put("default_right_panel", chosen.first), "Default: ${chosen.second}")
+            }
+        }
+        addSwitchRow(panelsCard, "Auto-cycle panels", false, configKey = "auto_cycle_tabs") {
+            patchConfig(JSONObject().put("auto_cycle_tabs", it))
+        }
+        addPickerRow(panelsCard, "Cycle Interval", "auto_cycle_seconds", "60s") {
+            val opts = listOf(15, 30, 60, 120, 300)
+            val labels = opts.map { "$it s" }.toTypedArray()
+            val cur = currentConfig.optInt("auto_cycle_seconds", 60)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Auto-Cycle Interval", labels, idx) { which ->
+                patchConfig(JSONObject().put("auto_cycle_seconds", opts[which]))
+            }
+        }
+        val toggleKeys = listOf(
+            Pair("show_calendar_tab", "Calendar panel"),
+            Pair("show_smarthome_tab", "Smart Home panel"),
+            Pair("show_printers_tab", "3D Printers panel"),
+            Pair("show_aqi_tab", "Air Quality (AQI) panel"),
+            Pair("show_tasks_tab", "Tasks panel"),
+            Pair("show_focus_tab", "Focus Timer panel"),
+            Pair("show_quote_tab", "Daily Quote panel"),
+            Pair("show_habits_tab", "Habits panel"),
+            Pair("show_media_tab", "Now Playing panel"),
+            Pair("show_notifications_tab", "Notifications panel")
+        )
+        toggleKeys.forEachIndexed { idx, (key, label) ->
+            addSwitchRow(panelsCard, label, true, isLast = (idx == toggleKeys.lastIndex), configKey = key) {
+                patchConfig(JSONObject().put(key, it))
+            }
+        }
+        panel.addView(panelsCard)
+
+        return panel
+    }
+
+    private fun pickHour(title: String, currentHour: Int, onPicked: (Int) -> Unit) {
+        val labels = Array(24) { h -> String.format("%02d:00", h) }
+        showChoiceDialog(title, labels, currentHour.coerceIn(0, 23)) { which ->
+            onPicked(which)
+        }
     }
 
     private fun showFeedback(message: String, colorHex: String) {
@@ -684,104 +1451,208 @@ class MainActivity : AppCompatActivity() {
         statusFeedbackText.visibility = View.VISIBLE
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createLockedKindleWebView(noticeRow: LinearLayout): WebView {
-        return WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#EEF2F7"))
-            isHorizontalScrollBarEnabled = false
-            isVerticalScrollBarEnabled = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = false
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            settings.setSupportZoom(false)
-            settings.builtInZoomControls = false
-            settings.displayZoomControls = false
-            // True 1:1 mobile viewport — prevents desktop 980px layout clipping & sideways swiping
-            settings.useWideViewPort = false
-            settings.loadWithOverviewMode = false
-            settings.textZoom = 100
+    private fun showSyncStatus(message: String, colorHex: String) {
+        settingsSyncText.text = message
+        settingsSyncText.setTextColor(Color.parseColor(colorHex))
+    }
 
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest?
-                ): Boolean {
-                    val target = request?.url ?: return true
-                    val allowedIp = PrefsStore.getKindleIp(this@MainActivity)
-                    val allowedPort = PrefsStore.getKindlePort(this@MainActivity)
-                    val isSameKindle =
-                        target.scheme == "http" &&
-                            LanGuard.isPrivateLanIpv4(allowedIp) &&
-                            target.host == allowedIp &&
-                            (target.port == allowedPort || (target.port == -1 && allowedPort == 80))
-                    if (isSameKindle) {
-                        return false
-                    }
-                    runOnUiThread {
-                        settingsMessageText.text =
-                            "Blocked external link for privacy. Kindle Settings only connects to http://$allowedIp:$allowedPort on your home Wi-Fi."
-                        noticeRow.visibility = View.VISIBLE
-                    }
-                    return true
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    if (!settingsHasError) {
-                        noticeRow.visibility = View.GONE
-                    }
-                }
-
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?
-                ) {
-                    super.onReceivedError(view, request, error)
-                    if (request?.isForMainFrame == true) {
-                        settingsHasError = true
-                        val ip = PrefsStore.getKindleIp(this@MainActivity)
-                        val p = PrefsStore.getKindlePort(this@MainActivity)
-                        runOnUiThread {
-                            settingsMessageText.text =
-                                "Could not reach Kindle Settings at http://$ip:$p. Make sure PaperDesk is open and awake on your Kindle and both devices share the same home Wi-Fi."
-                            noticeRow.visibility = View.VISIBLE
-                        }
-                    }
-                }
-            }
-
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowFileChooser(
-                    webView: WebView?,
-                    filePathCallback: ValueCallback<Array<Uri>>?,
-                    fileChooserParams: FileChooserParams?
-                ): Boolean {
-                    fileUploadCallback?.onReceiveValue(null)
-                    fileUploadCallback = filePathCallback
-                    return try {
-                        val intent = fileChooserParams?.createIntent()
-                            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "image/*"
-                            }
-                        fileChooserLauncher.launch(intent)
-                        true
+    private fun fetchKindleConfig() {
+        val ip = PrefsStore.getKindleIp(this)
+        val p = PrefsStore.getKindlePort(this)
+        val tok = PrefsStore.getToken(this)
+        if (!LanGuard.isPrivateLanIpv4(ip)) {
+            showSyncStatus("Kindle IP not set", "#B45309")
+            settingsNoticeText.text = "Enter your Kindle's private Wi-Fi IP on the Alerts tab and tap Save first."
+            settingsRetryBtn.visibility = View.GONE
+            settingsNoticeCard.visibility = View.VISIBLE
+            return
+        }
+        if (PrefsStore.isWifiOnly(this) && !LanGuard.isOnWifi(this)) {
+            showSyncStatus("Connect to Home Wi-Fi", "#B45309")
+            settingsNoticeText.text = "Connect your phone to Home Wi-Fi to load Kindle settings."
+            settingsRetryBtn.visibility = View.VISIBLE
+            settingsNoticeCard.visibility = View.VISIBLE
+            return
+        }
+        showSyncStatus("Syncing...", "#475569")
+        settingsRetryBtn.visibility = View.VISIBLE
+        ioExecutor.execute {
+            val res = LanGuard.getJsonFromKindle(ip, p, tok, "/api/config")
+            runOnUiThread {
+                if (res.ok) {
+                    try {
+                        val obj = JSONObject(res.body)
+                        currentConfig = obj
+                        hasLoadedConfig = true
+                        settingsNoticeCard.visibility = View.GONE
+                        applyConfigToUi(obj)
+                        val ver = obj.optString("plugin_version", "")
+                        val suffix = if (ver.isNotEmpty()) " · v$ver" else ""
+                        showSyncStatus("Connected to $ip$suffix", "#047857")
                     } catch (_: Exception) {
-                        fileUploadCallback = null
-                        false
+                        showSyncStatus("Invalid response", "#B45309")
+                        settingsNoticeText.text = "Kindle returned unexpected data. Tap Retry."
+                        settingsNoticeCard.visibility = View.VISIBLE
                     }
+                } else {
+                    showSyncStatus("Offline", "#B45309")
+                    settingsNoticeText.text = res.message
+                    settingsNoticeCard.visibility = View.VISIBLE
                 }
             }
+        }
+    }
+
+    private fun patchConfig(patch: JSONObject, okMessage: String = "Saved to Kindle") {
+        val ip = PrefsStore.getKindleIp(this)
+        val p = PrefsStore.getKindlePort(this)
+        val tok = PrefsStore.getToken(this)
+        if (!LanGuard.isPrivateLanIpv4(ip)) {
+            showSyncStatus("Set Kindle IP in Alerts tab", "#B45309")
+            return
+        }
+        if (PrefsStore.isWifiOnly(this) && !LanGuard.isOnWifi(this)) {
+            showSyncStatus("Connect to Home Wi-Fi", "#B45309")
+            return
+        }
+        showSyncStatus("Saving...", "#475569")
+        ioExecutor.execute {
+            val res = LanGuard.postConfigToKindle(ip, p, tok, "/api/config", patch)
+            runOnUiThread {
+                handleActionResult(res, okMessage)
+            }
+        }
+    }
+
+    private fun triggerQuickAction(path: String, okMessage: String) {
+        postActionWithPayload(path, null, okMessage)
+    }
+
+    private fun postActionWithPayload(path: String, payload: JSONObject?, okMessage: String) {
+        val ip = PrefsStore.getKindleIp(this)
+        val p = PrefsStore.getKindlePort(this)
+        val tok = PrefsStore.getToken(this)
+        if (!LanGuard.isPrivateLanIpv4(ip)) {
+            showSyncStatus("Set Kindle IP in Alerts tab", "#B45309")
+            return
+        }
+        showSyncStatus("Applying...", "#475569")
+        ioExecutor.execute {
+            val res = LanGuard.postConfigToKindle(ip, p, tok, path, payload)
+            runOnUiThread {
+                handleActionResult(res, okMessage)
+            }
+        }
+    }
+
+    private fun handleActionResult(res: JsonResult, okMessage: String) {
+        if (res.ok) {
+            try {
+                val rootObj = JSONObject(res.body)
+                val cfgObj = rootObj.optJSONObject("config")
+                if (cfgObj != null) {
+                    currentConfig = cfgObj
+                    hasLoadedConfig = true
+                    applyConfigToUi(cfgObj)
+                }
+            } catch (_: Exception) {
+            }
+            settingsNoticeCard.visibility = View.GONE
+            showSyncStatus(okMessage, "#047857")
+        } else {
+            showSyncStatus("Could not save", "#B45309")
+            settingsNoticeText.text = res.message
+            settingsRetryBtn.visibility = View.VISIBLE
+            settingsNoticeCard.visibility = View.VISIBLE
+        }
+    }
+
+    private fun applyConfigToUi(cfg: JSONObject) {
+        isSyncingUi = true
+        try {
+            val activeTheme = cfg.optString("clock_theme", "swiss")
+            themeButtons.forEach { (key, btn) ->
+                styleSelectableBtn(btn, key == activeTheme)
+            }
+            val popupSecs = cfg.optInt("popup_duration_seconds", 10)
+            popupTimerButtons.forEach { (secs, btn) ->
+                styleSelectableBtn(btn, secs == popupSecs)
+            }
+            val orient = cfg.optString("orientation", "landscape")
+            orientationButtons.forEach { (key, btn) ->
+                styleSegmentBtn(btn, key == orient)
+            }
+            val tempUnit = cfg.optString("temp_unit", "celsius")
+            tempUnitButtons.forEach { (key, btn) ->
+                styleSegmentBtn(btn, key == tempUnit)
+            }
+            val windUnit = cfg.optString("wind_unit", "kmh")
+            windUnitButtons.forEach { (key, btn) ->
+                styleSegmentBtn(btn, key == windUnit)
+            }
+
+            switchBinders.forEach { (key, sw) ->
+                when (key) {
+                    "night_schedule_auto" -> sw.isChecked = cfg.optString("night_schedule_mode", "manual") == "auto"
+                    "battery_saver_auto" -> sw.isChecked = cfg.optString("battery_saver_mode", "manual") == "auto"
+                    else -> if (cfg.has(key)) sw.isChecked = cfg.optBoolean(key, sw.isChecked)
+                }
+            }
+
+            val fl = cfg.optInt("frontlight_level", 10).coerceIn(0, 24)
+            frontlightSeek.progress = fl
+            frontlightValueText.text = "$fl / 24"
+
+            val scPct = (cfg.optDouble("ui_scale", 1.0) * 100.0).toInt().coerceIn(80, 125)
+            uiScaleSeek.progress = ((scPct - 80) / 5).coerceIn(0, 9)
+            uiScaleValueText.text = "$scPct%"
+
+            val fontKey = cfg.optString("clock_font", "geometric")
+            valueBinders["clock_font"]?.text = clockFonts.firstOrNull { it.first == fontKey }?.second ?: fontKey
+            val frameKey = cfg.optString("clock_frame_style", "rounded")
+            valueBinders["clock_frame_style"]?.text = frameStyles.firstOrNull { it.first == frameKey }?.second ?: frameKey
+            val defPanel = cfg.optString("default_right_panel", "weather")
+            valueBinders["default_right_panel"]?.text = panelNames.firstOrNull { it.first == defPanel }?.second ?: defPanel
+
+            valueBinders["full_refresh_minutes"]?.text = "${cfg.optInt("full_refresh_minutes", 15)} min"
+            valueBinders["night_start_hour"]?.text = String.format("%02d:00", cfg.optInt("night_start_hour", 22))
+            valueBinders["night_end_hour"]?.text = String.format("%02d:00", cfg.optInt("night_end_hour", 6))
+            valueBinders["battery_saver_threshold"]?.text = "${cfg.optInt("battery_saver_threshold", 20)}%"
+            valueBinders["notifications_expire_minutes"]?.text = "${cfg.optInt("notifications_expire_minutes", 30)} min"
+            valueBinders["phone_battery_low_threshold"]?.text = "${cfg.optInt("phone_battery_low_threshold", 15)}%"
+            valueBinders["wellness_interval_minutes"]?.text = "${cfg.optInt("wellness_interval_minutes", 60)} min"
+            valueBinders["wellness_start_hour"]?.text = String.format("%02d:00", cfg.optInt("wellness_start_hour", 9))
+            valueBinders["wellness_end_hour"]?.text = String.format("%02d:00", cfg.optInt("wellness_end_hour", 21))
+            valueBinders["weather_refresh_minutes"]?.text = "${cfg.optInt("weather_refresh_minutes", 30)} min"
+            valueBinders["auto_cycle_seconds"]?.text = "${cfg.optInt("auto_cycle_seconds", 60)}s"
+
+            if (!noteInput.hasFocus()) noteInput.setText(cfg.optString("desk_note_text", ""))
+            if (!cityInput.hasFocus()) cityInput.setText(cfg.optString("city_name", ""))
+            if (!latInput.hasFocus() && cfg.has("latitude")) latInput.setText(cfg.optDouble("latitude", 0.0).toString())
+            if (!lonInput.hasFocus() && cfg.has("longitude")) lonInput.setText(cfg.optDouble("longitude", 0.0).toString())
+            if (!wellnessTextInput.hasFocus()) wellnessTextInput.setText(cfg.optString("wellness_custom_text", ""))
+        } finally {
+            isSyncingUi = false
+        }
+    }
+
+    private fun styleSelectableBtn(btn: Button, active: Boolean) {
+        if (active) {
+            btn.background = roundedBox("#EFF6FF", 10f, "#0B7EE6", 2)
+            btn.setTextColor(Color.parseColor("#0B5CAD"))
+        } else {
+            btn.background = roundedBox("#F8FAFC", 10f, "#CBD5E1", 1)
+            btn.setTextColor(Color.parseColor("#1E293B"))
+        }
+    }
+
+    private fun styleSegmentBtn(btn: Button, active: Boolean) {
+        if (active) {
+            btn.background = roundedBox("#0B7EE6", 8f)
+            btn.setTextColor(Color.WHITE)
+        } else {
+            btn.background = roundedBox("#EEF2F7", 8f)
+            btn.setTextColor(Color.parseColor("#475569"))
         }
     }
 
@@ -817,7 +1688,9 @@ class MainActivity : AppCompatActivity() {
         } else {
             bridgeTabView.visibility = View.GONE
             settingsTabView.visibility = View.VISIBLE
-            loadKindleSettingsPage(forceReload = false)
+            if (!hasLoadedConfig) {
+                fetchKindleConfig()
+            }
         }
     }
 
@@ -829,34 +1702,14 @@ class MainActivity : AppCompatActivity() {
         tabSettingsBtn.setTextColor(Color.parseColor(if (!bridgeActive) "#FFFFFF" else "#A8B8CF"))
     }
 
-    private fun loadKindleSettingsPage(forceReload: Boolean) {
-        val noticeRow = settingsMessageText.parent as? LinearLayout
-        val ip = PrefsStore.getKindleIp(this)
-        val p = PrefsStore.getKindlePort(this)
-        if (!LanGuard.isPrivateLanIpv4(ip)) {
-            settingsUrlText.text = "Kindle IP not set"
-            settingsMessageText.text =
-                "Enter your Kindle's private local Wi-Fi IP on the Alerts tab and tap Save first."
-            noticeRow?.visibility = View.VISIBLE
-            settingsRetryBtn.visibility = View.GONE
-            return
+    private fun updateSubTabStyles() {
+        subTabBtns.forEach { (key, btn) ->
+            val active = (key == activeSubTab)
+            btn.background = roundedBox(if (active) "#0B7EE6" else "#EEF2F7", 8f)
+            btn.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#475569"))
         }
-        if (PrefsStore.isWifiOnly(this) && !LanGuard.isOnWifi(this)) {
-            settingsUrlText.text = "http://$ip:$p"
-            settingsMessageText.text =
-                "Connect your phone to Home Wi-Fi to load Kindle Settings (Wi-Fi only mode is enabled)."
-            noticeRow?.visibility = View.VISIBLE
-            settingsRetryBtn.visibility = View.VISIBLE
-            return
-        }
-        settingsRetryBtn.visibility = View.VISIBLE
-        val baseUrl = "http://$ip:$p"
-        settingsUrlText.text = baseUrl
-        if (forceReload || settingsLoadedUrl != baseUrl || settingsHasError) {
-            settingsHasError = false
-            settingsLoadedUrl = baseUrl
-            noticeRow?.visibility = View.GONE
-            settingsWebView.loadUrl("$baseUrl/?t=${System.currentTimeMillis()}")
+        subTabPanels.forEach { (key, panel) ->
+            panel.visibility = if (key == activeSubTab) View.VISIBLE else View.GONE
         }
     }
 
@@ -866,13 +1719,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        fileUploadCallback?.onReceiveValue(null)
-        fileUploadCallback = null
-        try {
-            settingsWebView.stopLoading()
-            settingsWebView.destroy()
-        } catch (_: Exception) {
-        }
         super.onDestroy()
         ioExecutor.shutdownNow()
     }

@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class SendResult(val ok: Boolean, val message: String)
+data class JsonResult(val ok: Boolean, val body: String, val message: String)
 
 object LanGuard {
 
@@ -231,6 +232,86 @@ object LanGuard {
             if (cmd == "prev" || cmd == "play_pause" || cmd == "next") cmd else null
         } catch (_: Exception) {
             null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun getJsonFromKindle(
+        ip: String,
+        port: Int,
+        token: String,
+        path: String
+    ): JsonResult {
+        if (!isPrivateLanIpv4(ip)) {
+            return JsonResult(false, "", "Enter a private home Wi-Fi IP (192.168.x.x, 10.x.x.x, or 172.16-31.x.x).")
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("http://$ip:$port$path")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 3000
+                readTimeout = 3500
+                useCaches = false
+                if (token.trim().isNotEmpty()) {
+                    setRequestProperty("X-PaperDesk-Token", token.trim())
+                }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code in 200..299) {
+                JsonResult(true, raw, "Connected")
+            } else {
+                JsonResult(false, raw, "Kindle returned HTTP $code")
+            }
+        } catch (e: Exception) {
+            JsonResult(false, "", "Could not reach Kindle at http://$ip:$port. Make sure PaperDesk is open on your Kindle and both devices share home Wi-Fi.")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun postConfigToKindle(
+        ip: String,
+        port: Int,
+        token: String,
+        path: String,
+        payload: JSONObject? = null
+    ): JsonResult {
+        if (!isPrivateLanIpv4(ip)) {
+            return JsonResult(false, "", "Enter a private home Wi-Fi IP (192.168.x.x, 10.x.x.x, or 172.16-31.x.x).")
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("http://$ip:$port$path")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 3000
+                readTimeout = 3500
+                useCaches = false
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                if (token.trim().isNotEmpty()) {
+                    setRequestProperty("X-PaperDesk-Token", token.trim())
+                }
+            }
+            val bodyStr = payload?.toString() ?: "{}"
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(bodyStr)
+                writer.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code in 200..299) {
+                JsonResult(true, raw, "Saved to Kindle")
+            } else {
+                JsonResult(false, raw, "Kindle returned HTTP $code")
+            }
+        } catch (e: Exception) {
+            JsonResult(false, "", "Failed to update Kindle. Check that PaperDesk is awake on home Wi-Fi.")
         } finally {
             conn?.disconnect()
         }

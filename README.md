@@ -1,6 +1,6 @@
-# PaperDesk Bridge v1.5.0 — Unified Kindle Settings & Notification App
+# PaperDesk Bridge v1.6.0 — 100% Native Kindle Settings & Alerts App
 
-A tiny, 100% open-source Android app combining **mobile-redesigned Kindle dashboard settings** (via an embedded local Wi-Fi tab with true 1:1 phone scaling) with notifications, Incoming Call overlays, Meeting reminders, Today's Calendar Agenda, live Phone Battery & Charging Alerts (100% Charged / Low Battery), and Now Playing Music/Podcast controls (Prev / Play-Pause / Next) over **home Wi-Fi only**.
+A tiny, 100% open-source Android app combining **100% native Kindle dashboard settings** (no WebView, zero horizontal swiping — Clock, Display, Alerts & More tabs syncing straight to your Kindle's local Wi-Fi JSON API) with notifications, Incoming Call overlays, Meeting reminders, Today's Calendar Agenda, live Phone Battery & Charging Alerts (100% Charged / Low Battery), and Now Playing Music/Podcast controls (Prev / Play-Pause / Next) over **home Wi-Fi only**.
 
 ## Security & Privacy Guarantees (Easy to Audit)
 Read the entire app across 4 tiny Kotlin files:
@@ -12,9 +12,9 @@ Read the entire app across 4 tiny Kotlin files:
   - Detects Incoming Calls (auto-clears when ringing ends), Calendar Meeting Reminders, optional Today's Calendar Agenda sync (`POST /api/calendar` — requires opt-in Calendar permission), Phone Battery % + Charging status (`POST /api/phone-battery`), and active Now Playing media sessions (with Prev / Play-Pause / Next remote control from your Kindle).
   - Wi-Fi-only guard (never runs on mobile data).
 - `app/src/main/java/com/paperdesk/bridge/MainActivity.kt`
-  - Two tabs: **Alerts** (pairing, app allowlist, sync toggles in native rounded cards with safe system-bar insets) and **Kindle Settings** (live `WebView` fitted cleanly to phone screens with no horizontal scrolling, strictly locked to your Kindle's private LAN `IP:port`, with photo-upload support).
+  - Two native tabs: **Alerts** (pairing, app allowlist, sync toggles) and **Kindle Settings** (100% native Clock, Display, Alerts & More cards talking directly to `GET/POST /api/config` on your Kindle — works cleanly on every phone size with zero horizontal scrolling).
   - Pre-filled with your PaperDesk pairing token and port (`8088`).
-  - Zero analytics, zero ads, zero Google Play Services, zero third-party networking libraries.
+  - Zero WebView, zero analytics, zero ads, zero Google Play Services, zero third-party networking libraries.
 
 ---
 
