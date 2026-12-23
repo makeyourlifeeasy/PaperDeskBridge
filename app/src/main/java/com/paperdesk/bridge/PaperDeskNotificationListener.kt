@@ -35,6 +35,9 @@ class PaperDeskNotificationListener : NotificationListenerService() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mediaScheduler = Executors.newSingleThreadScheduledExecutor()
     private var mediaPollFuture: ScheduledFuture<*>? = null
+    @Volatile
+    private var mediaLoopActive: Boolean = false
+    private var consecutiveFailures: Int = 0
     private var activeCallKey: String? = null
     private var lastMediaSignature: String = ""
     private var lastBatteryPercent: Int = -1
@@ -56,15 +59,32 @@ class PaperDeskNotificationListener : NotificationListenerService() {
 
     private fun startMediaSyncLoop() {
         stopMediaSyncLoop()
-        mediaPollFuture = mediaScheduler.scheduleAtFixedRate(
-            { tickMediaBridge() },
-            2L,
-            2L,
-            TimeUnit.SECONDS
-        )
+        mediaLoopActive = true
+        scheduleNextSyncTick(4L)
+    }
+
+    private fun scheduleNextSyncTick(delaySec: Long) {
+        if (!mediaLoopActive || mediaScheduler.isShutdown) return
+        val safeDelay = delaySec.coerceIn(4L, 60L)
+        try {
+            mediaPollFuture = mediaScheduler.schedule(
+                {
+                    val nextDelay = try {
+                        tickMediaBridge()
+                    } catch (_: Exception) {
+                        15L
+                    }
+                    scheduleNextSyncTick(nextDelay)
+                },
+                safeDelay,
+                TimeUnit.SECONDS
+            )
+        } catch (_: Exception) {
+        }
     }
 
     private fun stopMediaSyncLoop() {
+        mediaLoopActive = false
         mediaPollFuture?.cancel(false)
         mediaPollFuture = null
     }
@@ -184,30 +204,41 @@ class PaperDeskNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun tickMediaBridge() {
+    private fun tickMediaBridge(): Long {
         val ctx = applicationContext
-        if (!PrefsStore.isEnabled(ctx)) return
+        if (!PrefsStore.isEnabled(ctx)) return 15L
         val syncMedia = PrefsStore.isSyncMedia(ctx)
         val syncBattery = PrefsStore.isSyncPhoneBattery(ctx)
         val syncCalendar = PrefsStore.isSyncCalendar(ctx)
-        if (!syncMedia && !syncBattery && !syncCalendar) return
-        if (PrefsStore.isWifiOnly(ctx) && !LanGuard.isOnWifi(ctx)) return
+        if (!syncMedia && !syncBattery && !syncCalendar) return 20L
+        if (PrefsStore.isWifiOnly(ctx) && !LanGuard.isOnWifi(ctx)) return 15L
         val ip = PrefsStore.getKindleIp(ctx)
-        if (!LanGuard.isPrivateLanIpv4(ip)) return
+        if (!LanGuard.isPrivateLanIpv4(ip)) return 15L
         val port = PrefsStore.getKindlePort(ctx)
         val token = PrefsStore.getToken(ctx)
-        if (token.length < 8) return
+        if (token.length < 8) return 15L
 
-        if (syncBattery) {
-            syncPhoneBatteryIfNeeded(ctx, ip, port, token)
-        }
-        if (syncCalendar) {
-            syncTodayCalendarIfNeeded(ctx, ip, port, token)
+        // If we are in failure backoff, send only a single lightweight battery/media probe instead of stacking requests
+        val inBackoff = consecutiveFailures > 0
+        if (!inBackoff) {
+            if (syncBattery) {
+                syncPhoneBatteryIfNeeded(ctx, ip, port, token)
+            }
+            if (syncCalendar) {
+                syncTodayCalendarIfNeeded(ctx, ip, port, token)
+            }
         }
 
-        if (!syncMedia) return
+        if (!syncMedia) {
+            if (inBackoff && syncBattery) {
+                syncPhoneBatteryIfNeeded(ctx, ip, port, token)
+                consecutiveFailures = 0
+            }
+            return 20L
+        }
 
         val controller = getPrimaryMediaController()
+        var isPlaying = false
         if (controller != null) {
             val md = controller.metadata
             val pb = controller.playbackState
@@ -217,20 +248,45 @@ class PaperDeskNotificationListener : NotificationListenerService() {
                     ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
                 )?.trim().orEmpty()
             val album = md?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim().orEmpty()
-            val playing = (pb?.state == PlaybackState.STATE_PLAYING)
+            isPlaying = (pb?.state == PlaybackState.STATE_PLAYING)
             val appName = resolveAppLabel(controller.packageName)
-            val sig = "$appName|$title|$artist|$album|$playing"
-            if (title.isNotEmpty() && sig != lastMediaSignature) {
-                lastMediaSignature = sig
-                LanGuard.postMediaToKindle(ip, port, token, appName, title, artist, album, playing)
+            val sig = "$appName|$title|$artist|$album|$isPlaying"
+            if (!inBackoff && title.isNotEmpty() && sig != lastMediaSignature) {
+                val res = LanGuard.postMediaToKindle(ip, port, token, appName, title, artist, album, isPlaying)
+                if (res.ok) {
+                    lastMediaSignature = sig
+                    consecutiveFailures = 0
+                } else {
+                    consecutiveFailures++
+                    return when {
+                        consecutiveFailures <= 1 -> 15L
+                        consecutiveFailures == 2 -> 30L
+                        else -> 60L
+                    }
+                }
             }
         }
 
-        // Poll Kindle for queued Prev / Play-Pause / Next button taps
-        val cmd = LanGuard.pollMediaCommandFromKindle(ip, port, token)
-        if (cmd != null) {
-            executeMediaCommand(controller, cmd)
+        // Only poll Kindle for queued Prev / Play-Pause / Next taps when a media session exists
+        // (4s while playing, 15s while paused, zero command polls when idle with no media session)
+        if (controller == null && !inBackoff) {
+            return 15L
         }
+
+        val poll = LanGuard.pollMediaCommandFromKindle(ip, port, token)
+        if (!poll.reachable) {
+            consecutiveFailures++
+            return when {
+                consecutiveFailures <= 1 -> 15L
+                consecutiveFailures == 2 -> 30L
+                else -> 60L
+            }
+        }
+        consecutiveFailures = 0
+        if (poll.command != null) {
+            executeMediaCommand(controller, poll.command)
+        }
+        return if (isPlaying) 4L else 15L
     }
 
     private fun executeMediaCommand(controller: MediaController?, cmd: String) {

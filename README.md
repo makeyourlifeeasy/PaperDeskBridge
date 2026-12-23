@@ -1,4 +1,4 @@
-# PaperDesk Bridge v1.6.0 — 100% Native Kindle Settings & Alerts App
+# PaperDesk Bridge v1.6.1 — 100% Native Kindle Settings & Alerts App
 
 A tiny, 100% open-source Android app combining **100% native Kindle dashboard settings** (no WebView, zero horizontal swiping — Clock, Display, Alerts & More tabs syncing straight to your Kindle's local Wi-Fi JSON API) with notifications, Incoming Call overlays, Meeting reminders, Today's Calendar Agenda, live Phone Battery & Charging Alerts (100% Charged / Low Battery), and Now Playing Music/Podcast controls (Prev / Play-Pause / Next) over **home Wi-Fi only**.
 

@@ -11,6 +11,7 @@ import java.net.URL
 
 data class SendResult(val ok: Boolean, val message: String)
 data class JsonResult(val ok: Boolean, val body: String, val message: String)
+data class MediaPollResult(val reachable: Boolean, val command: String?)
 
 object LanGuard {
 
@@ -107,6 +108,11 @@ object LanGuard {
                 writer.flush()
             }
             val code = conn.responseCode
+            try {
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            } catch (_: Exception) {
+            }
             if (code in 200..299) {
                 SendResult(true, "Delivered to Kindle (HTTP $code)")
             } else if (code == 401) {
@@ -214,24 +220,29 @@ object LanGuard {
         return postJsonToKindle(ip, port, token, "/api/calendar", payload)
     }
 
-    fun pollMediaCommandFromKindle(ip: String, port: Int, token: String): String? {
-        if (!isPrivateLanIpv4(ip) || token.trim().length < 8) return null
+    fun pollMediaCommandFromKindle(ip: String, port: Int, token: String): MediaPollResult {
+        if (!isPrivateLanIpv4(ip) || token.trim().length < 8) return MediaPollResult(false, null)
         var conn: HttpURLConnection? = null
         return try {
             val url = URL("http://$ip:$port/api/media/command")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 1200
-                readTimeout = 1200
+                connectTimeout = 1000
+                readTimeout = 1000
+                useCaches = false
+                setRequestProperty("Connection", "close")
                 setRequestProperty("X-PaperDesk-Token", token.trim())
             }
-            if (conn.responseCode !in 200..299) return null
-            val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) return MediaPollResult(true, null)
             val obj = JSONObject(raw)
             val cmd = obj.optString("command", "")
-            if (cmd == "prev" || cmd == "play_pause" || cmd == "next") cmd else null
+            val valid = if (cmd == "prev" || cmd == "play_pause" || cmd == "next") cmd else null
+            MediaPollResult(true, valid)
         } catch (_: Exception) {
-            null
+            MediaPollResult(false, null)
         } finally {
             conn?.disconnect()
         }
