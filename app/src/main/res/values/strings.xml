@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PaperDesk Bridge</string>
+    <string name="service_label">PaperDesk Local Wi-Fi Bridge</string>
+</resources>
