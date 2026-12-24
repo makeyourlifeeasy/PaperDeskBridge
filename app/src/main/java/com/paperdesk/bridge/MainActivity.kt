@@ -93,15 +93,18 @@ class MainActivity : AppCompatActivity() {
         Pair("braun", "Braun Desk"),
         Pair("stacked", "Stacked"),
         Pair("bauhaus", "Bauhaus"),
-        Pair("typographic", "Typographic"),
         Pair("hybrid", "Hybrid"),
-        Pair("flip", "Flip Clock"),
-        Pair("zen", "Zen Circle"),
-        Pair("rail", "Station Rail"),
         Pair("orbital", "Orbital"),
         Pair("wordclock", "Word Clock"),
         Pair("calendar", "Calendar"),
-        Pair("artframe", "Art Frame")
+        Pair("artframe", "Art Frame"),
+        Pair("radial", "StandBy Radial"),
+        Pair("stackrings", "Material Stack"),
+        Pair("calticks", "StandBy Cal"),
+        Pair("bento", "Modular Bento"),
+        Pair("scallop", "Pixel Scallop"),
+        Pair("dotmatrix", "Dot Matrix"),
+        Pair("utility", "Utility Dial")
     )
 
     private val clockFonts = listOf(
