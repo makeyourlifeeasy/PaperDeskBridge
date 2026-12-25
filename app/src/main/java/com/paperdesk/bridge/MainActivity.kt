@@ -23,6 +23,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -30,6 +31,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -70,7 +72,7 @@ class MainActivity : AppCompatActivity() {
 
     private val themeButtons = mutableMapOf<String, Button>()
     private val popupTimerButtons = mutableMapOf<Int, Button>()
-    private val orientationButtons = mutableMapOf<String, Button>()
+    private val rotationButtons = mutableMapOf<Int, Button>()
     private val tempUnitButtons = mutableMapOf<String, Button>()
     private val windUnitButtons = mutableMapOf<String, Button>()
     private val switchBinders = mutableMapOf<String, Switch>()
@@ -81,30 +83,78 @@ class MainActivity : AppCompatActivity() {
     private lateinit var uiScaleSeek: SeekBar
     private lateinit var uiScaleValueText: TextView
     private lateinit var noteInput: EditText
+    private lateinit var giantTitleInput: EditText
+    private lateinit var giantSubtitleInput: EditText
     private lateinit var cityInput: EditText
+    private lateinit var cityShortInput: EditText
     private lateinit var latInput: EditText
     private lateinit var lonInput: EditText
     private lateinit var wellnessTextInput: EditText
+    private lateinit var artCaptionInput: EditText
+    private lateinit var notifyTokenInput: EditText
+    private lateinit var customQuoteTextInput: EditText
+    private lateinit var customQuoteAuthorInput: EditText
+    private lateinit var haUrlInput: EditText
+    private lateinit var haTokenInput: EditText
+    private lateinit var worldCitiesContainer: LinearLayout
+    private lateinit var haEntitiesContainer: LinearLayout
+    private lateinit var tasksContainer: LinearLayout
+    private lateinit var habitsContainer: LinearLayout
+    private lateinit var calEventsContainer: LinearLayout
+    private lateinit var printersListContainer: LinearLayout
+    private lateinit var printersAddBtn: Button
+    private var printersState: MutableList<JSONObject> = mutableListOf()
+    private var worldCitiesState: MutableList<JSONObject> = mutableListOf()
+    private var haEntitiesState: MutableList<JSONObject> = mutableListOf()
+    private var tasksState: MutableList<JSONObject> = mutableListOf()
+    private var habitsState: MutableList<JSONObject> = mutableListOf()
+    private var calEventsState: MutableList<JSONObject> = mutableListOf()
+
+    private val artPresets = listOf(
+        Pair("fuji", "Mt. Fuji Woodblock"),
+        Pair("ink-mountain", "Sumi-e Ink Landscape"),
+        Pair("desk-sketch", "Architect Desk Sketch"),
+        Pair("bauhaus", "Bauhaus Geometric"),
+        Pair("botanical", "Botanical Fern Plate"),
+        Pair("architecture", "Brutalist Arcade"),
+        Pair("custom", "Custom Uploaded Photo")
+    )
+    private val artFilters = listOf(
+        Pair("dither", "16-Level Carta Photo"),
+        Pair("sketch", "Pencil / Ink Sketch"),
+        Pair("woodcut", "1-Bit Woodcut Engraving"),
+        Pair("high-contrast", "High-Contrast B&W")
+    )
+    private val artClockPositions = listOf(
+        Pair("bottom-right", "Bottom-Right Overlay"),
+        Pair("bottom-left", "Bottom-Left Overlay"),
+        Pair("top-left", "Top-Left Overlay"),
+        Pair("center", "Center Gallery Overlay")
+    )
+    private val quoteCategories = listOf(
+        Pair("stoic", "Stoic Reflections"),
+        Pair("word", "Word of the Day"),
+        Pair("literary", "Craft & Design"),
+        Pair("custom", "Custom Personal Quote")
+    )
 
     private val clockThemes = listOf(
         Pair("mountains", "Mountains"),
         Pair("celestial", "Celestial"),
         Pair("swiss", "Swiss Minimal"),
         Pair("braun", "Braun Desk"),
-        Pair("stacked", "Stacked"),
         Pair("bauhaus", "Bauhaus"),
         Pair("hybrid", "Hybrid"),
         Pair("orbital", "Orbital"),
         Pair("wordclock", "Word Clock"),
         Pair("calendar", "Calendar"),
-        Pair("artframe", "Art Frame"),
         Pair("radial", "StandBy Radial"),
         Pair("stackrings", "Material Stack"),
         Pair("calticks", "StandBy Cal"),
         Pair("bento", "Modular Bento"),
         Pair("scallop", "Pixel Scallop"),
-        Pair("dotmatrix", "Dot Matrix"),
-        Pair("utility", "Utility Dial")
+        Pair("utility", "Utility Dial"),
+        Pair("printdash", "Print Status")
     )
 
     private val clockFonts = listOf(
@@ -977,6 +1027,71 @@ class MainActivity : AppCompatActivity() {
         }
         panel.addView(optCard)
 
+        // Photo Frame & Desk Art Card
+        val artCard = makeCard()
+        addCardTitle(artCard, "Photo Frame & Desk Art", "Customize built-in plates, dithering filter, and overlay clock.")
+        addSwitchRow(artCard, "Show clock on photo frame", true, configKey = "photo_frame_show_clock") {
+            patchConfig(JSONObject().put("photo_frame_show_clock", it))
+        }
+        addPickerRow(artCard, "Artwork Plate", "art_frame_preset", "Mt. Fuji Woodblock") {
+            val cur = currentConfig.optString("art_frame_preset", "fuji")
+            val labels = artPresets.map { it.second }.toTypedArray()
+            val idx = artPresets.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+            showChoiceDialog("Artwork Plate", labels, idx) { which ->
+                val chosen = artPresets[which]
+                patchConfig(JSONObject().put("art_frame_preset", chosen.first), "Plate: ${chosen.second}")
+            }
+        }
+        addPickerRow(artCard, "E-Ink Filter", "art_frame_filter_mode", "16-Level Carta Photo") {
+            val cur = currentConfig.optString("art_frame_filter_mode", "dither")
+            val labels = artFilters.map { it.second }.toTypedArray()
+            val idx = artFilters.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+            showChoiceDialog("E-Ink Filter", labels, idx) { which ->
+                val chosen = artFilters[which]
+                patchConfig(JSONObject().put("art_frame_filter_mode", chosen.first), "Filter: ${chosen.second}")
+            }
+        }
+        addPickerRow(artCard, "Clock Overlay Position", "art_frame_clock_pos", "Bottom-Right Overlay") {
+            val cur = currentConfig.optString("art_frame_clock_pos", "bottom-right")
+            val labels = artClockPositions.map { it.second }.toTypedArray()
+            val idx = artClockPositions.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+            showChoiceDialog("Floating Clock Position", labels, idx) { which ->
+                val chosen = artClockPositions[which]
+                patchConfig(JSONObject().put("art_frame_clock_pos", chosen.first), "Position: ${chosen.second}")
+            }
+        }
+        artCard.addView(makeLabel("Plate Caption (Optional)"))
+        artCaptionInput = makeInput("e.g. PLATE IV · MT. FUJI", "", InputType.TYPE_CLASS_TEXT)
+        artCard.addView(artCaptionInput)
+        artCard.addView(
+            makeButton("Save Art Caption", "#F1F5F9", "#0F172A", "#CBD5E1") {
+                patchConfig(JSONObject().put("art_frame_caption", artCaptionInput.text.toString().trim()), "Caption saved")
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+        )
+        panel.addView(artCard)
+
+        // World Clock Cities Card
+        val worldCard = makeCard()
+        addCardTitle(worldCard, "World Clock Cities", "Up to 3 additional cities shown on the world clock strip.")
+        worldCitiesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        worldCard.addView(worldCitiesContainer)
+        worldCard.addView(
+            makeButton("+ Add World City", "#EFF6FF", "#0B5CAD", "#BFDBFE") {
+                showAddWorldCityDialog()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+        )
+        panel.addView(worldCard)
+
         return panel
     }
 
@@ -985,13 +1100,22 @@ class MainActivity : AppCompatActivity() {
 
         val screenCard = makeCard()
         addCardTitle(screenCard, "Screen & Brightness")
-        screenCard.addView(makeLabel("Orientation"))
-        screenCard.addView(makeSegmentedPair(
-            listOf(Pair("landscape", "Landscape"), Pair("portrait", "Portrait")),
-            orientationButtons
-        ) { key ->
-            patchConfig(JSONObject().put("orientation", key), "Orientation updated")
-        })
+        screenCard.addView(makeLabel("Screen Rotation (4 Directions)"))
+        val rotChoices = listOf(
+            Pair(0, "0° Portrait"),
+            Pair(1, "90° Landscape"),
+            Pair(2, "180° Flip"),
+            Pair(3, "270° Landscape")
+        )
+        val rotBtns = rotChoices.map { (mode, label) ->
+            val btn = makeButton(label, "#F8FAFC", "#1E293B", "#CBD5E1", heightDp = 42, textSizeSp = 12.5f) {
+                val orient = if (mode == 0 || mode == 2) "portrait" else "landscape"
+                patchConfig(JSONObject().put("rotation_mode", mode).put("orientation", orient), "Rotation: $label")
+            }
+            rotationButtons[mode] = btn
+            btn
+        }
+        addButtonGrid(screenCard, 2, rotBtns, bottomGapDp = 6)
 
         val flHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1119,6 +1243,22 @@ class MainActivity : AppCompatActivity() {
         addSwitchRow(nightCard, "Auto-dim frontlight at night", true, configKey = "auto_frontlight_dim") {
             patchConfig(JSONObject().put("auto_frontlight_dim", it))
         }
+        addPickerRow(nightCard, "Day Frontlight Level", "day_frontlight", "10 / 24") {
+            val opts = (0..24).toList()
+            val labels = opts.map { "$it / 24" }.toTypedArray()
+            val cur = currentConfig.optInt("day_frontlight", 10).coerceIn(0, 24)
+            showChoiceDialog("Day Frontlight Level", labels, cur) { which ->
+                patchConfig(JSONObject().put("day_frontlight", opts[which]), "Day brightness: ${opts[which]}")
+            }
+        }
+        addPickerRow(nightCard, "Night Frontlight Level", "night_frontlight", "2 / 24") {
+            val opts = (0..24).toList()
+            val labels = opts.map { "$it / 24" }.toTypedArray()
+            val cur = currentConfig.optInt("night_frontlight", 2).coerceIn(0, 24)
+            showChoiceDialog("Night Frontlight Level", labels, cur) { which ->
+                patchConfig(JSONObject().put("night_frontlight", opts[which]), "Night brightness: ${opts[which]}")
+            }
+        }
         addSwitchRow(nightCard, "Auto battery saver", false, configKey = "battery_saver_auto") { checked ->
             patchConfig(JSONObject().put("battery_saver_mode", if (checked) "auto" else "manual"))
         }
@@ -1195,6 +1335,20 @@ class MainActivity : AppCompatActivity() {
         addSwitchRow(notifyCard, "3D printer status alerts", true, isLast = true, configKey = "show_print_alerts") {
             patchConfig(JSONObject().put("show_print_alerts", it))
         }
+        addDivider(notifyCard)
+        notifyCard.addView(makeLabel("Alerts Pairing Token"))
+        notifyTokenInput = makeInput("Optional token for /api/notify", "", InputType.TYPE_CLASS_TEXT)
+        notifyCard.addView(notifyTokenInput)
+        notifyCard.addView(
+            makeButton("Save Pairing Token", "#F1F5F9", "#0F172A", "#CBD5E1") {
+                patchConfig(JSONObject().put("notifications_token", notifyTokenInput.text.toString().trim()), "Token saved")
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+        )
         panel.addView(notifyCard)
 
         // Phone Battery Alerts Card
@@ -1308,7 +1462,45 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         noteCard.addView(noteRow)
+        addDivider(noteCard)
+        addSwitchRow(noteCard, "Pin sticky note on dashboard", false, isLast = true, configKey = "desk_note_pinned") {
+            patchConfig(JSONObject().put("desk_note_pinned", it))
+        }
         panel.addView(noteCard)
+
+        // Giant Sticky Sign Card
+        val giantCard = makeCard()
+        addCardTitle(giantCard, "Giant Full-Screen Sign", "Display a bold full-screen status banner on your Kindle.")
+        giantCard.addView(makeLabel("Headline"))
+        giantTitleInput = makeInput("e.g. IN A MEETING", "", InputType.TYPE_CLASS_TEXT)
+        giantCard.addView(giantTitleInput)
+        giantCard.addView(makeLabel("Subtitle (Optional)"))
+        giantSubtitleInput = makeInput("e.g. Back at 3:00 PM", "", InputType.TYPE_CLASS_TEXT)
+        giantCard.addView(giantSubtitleInput)
+        val giantRow = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        giantRow.addView(makeButton("Show Sign", "#0B7EE6", "#FFFFFF") {
+            patchConfig(
+                JSONObject()
+                    .put("giant_sticky_title", giantTitleInput.text.toString().trim())
+                    .put("giant_sticky_subtitle", giantSubtitleInput.text.toString().trim())
+                    .put("giant_sticky_active", true),
+                "Giant sign active"
+            )
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        })
+        giantRow.addView(makeButton("Hide Sign", "#F1F5F9", "#0F172A", "#CBD5E1") {
+            patchConfig(JSONObject().put("giant_sticky_active", false), "Giant sign hidden")
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        giantCard.addView(giantRow)
+        panel.addView(giantCard)
 
         // Weather Location Card
         val weatherCard = makeCard()
@@ -1316,6 +1508,9 @@ class MainActivity : AppCompatActivity() {
         weatherCard.addView(makeLabel("City Name"))
         cityInput = makeInput("e.g. Tokyo, Japan", "", InputType.TYPE_CLASS_TEXT)
         weatherCard.addView(cityInput)
+        weatherCard.addView(makeLabel("Short City Label (Optional)"))
+        cityShortInput = makeInput("e.g. Tokyo", "", InputType.TYPE_CLASS_TEXT)
+        weatherCard.addView(cityShortInput)
 
         val coordRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1364,6 +1559,8 @@ class MainActivity : AppCompatActivity() {
                 val obj = JSONObject()
                 val city = cityInput.text.toString().trim()
                 if (city.isNotEmpty()) obj.put("city_name", city)
+                val shortCity = cityShortInput.text.toString().trim()
+                if (shortCity.isNotEmpty()) obj.put("city_short", shortCity)
                 latInput.text.toString().trim().toDoubleOrNull()?.let { obj.put("latitude", it) }
                 lonInput.text.toString().trim().toDoubleOrNull()?.let { obj.put("longitude", it) }
                 if (obj.length() > 0) {
@@ -1394,6 +1591,54 @@ class MainActivity : AppCompatActivity() {
             patchConfig(JSONObject().put("show_feels_like", it))
         }
         panel.addView(weatherCard)
+
+        // 3D Printers (Bambu Lab LAN) Card
+        val printersCard = makeCard()
+        addCardTitle(printersCard, "3D Printers (Bambu Lab LAN)")
+        printersCard.addView(TextView(this).apply {
+            text = "Configure up to 4 printers for the 3D Printers panel and Print Status Live clock."
+            textSize = 12f
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(0, 0, 0, dp(8))
+        })
+        addSwitchRow(printersCard, "Auto-switch when printing", false, configKey = "auto_switch_printers_on_print") {
+            patchConfig(JSONObject().put("auto_switch_printers_on_print", it))
+        }
+        addPickerRow(printersCard, "Refresh Interval", "printer_refresh_seconds", "30s") {
+            val opts = listOf(15, 30, 60, 120, 300)
+            val labels = opts.map { "$it s" }.toTypedArray()
+            val cur = currentConfig.optInt("printer_refresh_seconds", 30)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Printer Refresh Interval", labels, idx) { which ->
+                patchConfig(JSONObject().put("printer_refresh_seconds", opts[which]))
+            }
+        }
+        addDivider(printersCard)
+
+        printersListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        printersCard.addView(printersListContainer)
+
+        printersAddBtn = makeButton("+ Add 3D Printer", "#0B7EE6", "#FFFFFF", heightDp = 44) {
+            if (printersState.size >= 4) {
+                showFeedback("Maximum 4 printers supported", "#B45309")
+            } else {
+                showPrinterEditDialog(null)
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        printersCard.addView(printersAddBtn)
+        renderPrintersCards()
+        panel.addView(printersCard)
 
         // Visible Right Panels Card
         val panelsCard = makeCard()
@@ -1438,7 +1683,650 @@ class MainActivity : AppCompatActivity() {
         }
         panel.addView(panelsCard)
 
+        // Focus Timer & Daily Quote Card
+        val focusCard = makeCard()
+        addCardTitle(focusCard, "Focus Timer & Daily Quote")
+        addPickerRow(focusCard, "Focus Duration", "focus_minutes", "25 min") {
+            val opts = listOf(15, 20, 25, 30, 45, 60, 90)
+            val labels = opts.map { "$it min" }.toTypedArray()
+            val cur = currentConfig.optInt("focus_minutes", 25)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Focus Duration", labels, idx) { which ->
+                patchConfig(JSONObject().put("focus_minutes", opts[which]))
+            }
+        }
+        addPickerRow(focusCard, "Break Duration", "focus_break_minutes", "5 min") {
+            val opts = listOf(3, 5, 10, 15, 20)
+            val labels = opts.map { "$it min" }.toTypedArray()
+            val cur = currentConfig.optInt("focus_break_minutes", 5)
+            val idx = opts.indexOf(cur).coerceAtLeast(0)
+            showChoiceDialog("Break Duration", labels, idx) { which ->
+                patchConfig(JSONObject().put("focus_break_minutes", opts[which]))
+            }
+        }
+        addPickerRow(focusCard, "Quote Category", "quote_category", "Stoic Reflections") {
+            val cur = currentConfig.optString("quote_category", "stoic")
+            val labels = quoteCategories.map { it.second }.toTypedArray()
+            val idx = quoteCategories.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+            showChoiceDialog("Quote Category", labels, idx) { which ->
+                val chosen = quoteCategories[which]
+                patchConfig(JSONObject().put("quote_category", chosen.first), "Quotes: ${chosen.second}")
+            }
+        }
+        focusCard.addView(makeLabel("Custom Quote Text"))
+        customQuoteTextInput = makeInput("Optional personal quote...", "", InputType.TYPE_CLASS_TEXT)
+        focusCard.addView(customQuoteTextInput)
+        focusCard.addView(makeLabel("Custom Quote Author"))
+        customQuoteAuthorInput = makeInput("e.g. Marcus Aurelius", "", InputType.TYPE_CLASS_TEXT)
+        focusCard.addView(customQuoteAuthorInput)
+        focusCard.addView(
+            makeButton("Save Custom Quote", "#F1F5F9", "#0F172A", "#CBD5E1") {
+                patchConfig(
+                    JSONObject()
+                        .put("custom_quote_text", customQuoteTextInput.text.toString().trim())
+                        .put("custom_quote_author", customQuoteAuthorInput.text.toString().trim()),
+                    "Custom quote saved"
+                )
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+        )
+        panel.addView(focusCard)
+
+        // Smart Home (Home Assistant) Card
+        val haCard = makeCard()
+        addCardTitle(haCard, "Smart Home (Home Assistant)", "Connect lights, switches, and sensors via local HA URL.")
+        haCard.addView(makeLabel("Home Assistant URL"))
+        haUrlInput = makeInput("http://homeassistant.local:8123", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        haCard.addView(haUrlInput)
+        haCard.addView(makeLabel("Long-Lived Access Token"))
+        haTokenInput = makeInput("Paste HA token", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        haCard.addView(haTokenInput)
+        haCard.addView(
+            makeButton("Save HA Connection", "#0B7EE6", "#FFFFFF", heightDp = 42) {
+                patchConfig(
+                    JSONObject()
+                        .put("ha_url", haUrlInput.text.toString().trim())
+                        .put("ha_token", haTokenInput.text.toString().trim()),
+                    "Home Assistant saved"
+                )
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8); bottomMargin = dp(10) }
+            }
+        )
+        haEntitiesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        haCard.addView(haEntitiesContainer)
+        haCard.addView(
+            makeButton("+ Add HA Entity", "#EFF6FF", "#0B5CAD", "#BFDBFE") {
+                showAddHaEntityDialog()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+        )
+        panel.addView(haCard)
+
+        // Tasks, Habits & Agenda Card
+        val deskDataCard = makeCard()
+        addCardTitle(deskDataCard, "Tasks, Habits & Calendar Agenda")
+        deskDataCard.addView(makeLabel("Desk Tasks"))
+        tasksContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        deskDataCard.addView(tasksContainer)
+        deskDataCard.addView(
+            makeButton("+ Add Task", "#EFF6FF", "#0B5CAD", "#BFDBFE", heightDp = 38) {
+                showAddTaskDialog()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6); bottomMargin = dp(10) }
+            }
+        )
+        addDivider(deskDataCard)
+        deskDataCard.addView(makeLabel("Daily Habits (max 5)"))
+        habitsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        deskDataCard.addView(habitsContainer)
+        deskDataCard.addView(
+            makeButton("+ Add Habit", "#EFF6FF", "#0B5CAD", "#BFDBFE", heightDp = 38) {
+                showAddHabitDialog()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6); bottomMargin = dp(10) }
+            }
+        )
+        addDivider(deskDataCard)
+        deskDataCard.addView(makeLabel("Calendar Events (max 8)"))
+        calEventsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        deskDataCard.addView(calEventsContainer)
+        deskDataCard.addView(
+            makeButton("+ Add Event", "#EFF6FF", "#0B5CAD", "#BFDBFE", heightDp = 38) {
+                showAddCalEventDialog()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+        )
+        panel.addView(deskDataCard)
+
         return panel
+    }
+
+    private fun renderSimpleListCard(
+        container: LinearLayout,
+        items: List<JSONObject>,
+        emptyText: String,
+        titleOf: (JSONObject) -> String,
+        subOf: (JSONObject) -> String,
+        onToggle: ((Int) -> Unit)? = null,
+        onDelete: (Int) -> Unit
+    ) {
+        container.removeAllViews()
+        if (items.isEmpty()) {
+            container.addView(TextView(this).apply {
+                text = emptyText
+                textSize = 12f
+                setTextColor(Color.parseColor("#64748B"))
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+            })
+            return
+        }
+        items.forEachIndexed { idx, obj ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = roundedBox("#F8FAFC", 8f, "#E2E8F0", 1)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) }
+            }
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            textCol.addView(TextView(this).apply {
+                text = titleOf(obj)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#0F172A"))
+            })
+            val sub = subOf(obj)
+            if (sub.isNotBlank()) {
+                textCol.addView(TextView(this).apply {
+                    text = sub
+                    textSize = 11.5f
+                    setTextColor(Color.parseColor("#64748B"))
+                })
+            }
+            if (onToggle != null) {
+                row.setOnClickListener { onToggle(idx) }
+            }
+            row.addView(textCol)
+            row.addView(makeButton("Remove", "#FEF2F2", "#B91C1C", "#FECACA", heightDp = 32, textSizeSp = 11.5f) {
+                onDelete(idx)
+            })
+            container.addView(row)
+        }
+    }
+
+    private fun saveJsonArray(key: String, list: List<JSONObject>, toast: String) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        patchConfig(JSONObject().put(key, arr), toast)
+    }
+
+    private fun renderWorldCities() {
+        if (!::worldCitiesContainer.isInitialized) return
+        renderSimpleListCard(
+            worldCitiesContainer,
+            worldCitiesState,
+            "No world cities added.",
+            { it.optString("label", "City") },
+            { it.optString("timezone", "") },
+            onDelete = { idx ->
+                worldCitiesState.removeAt(idx)
+                renderWorldCities()
+                saveJsonArray("world_clock_cities", worldCitiesState, "World cities updated")
+            }
+        )
+    }
+
+    private fun renderHaEntities() {
+        if (!::haEntitiesContainer.isInitialized) return
+        renderSimpleListCard(
+            haEntitiesContainer,
+            haEntitiesState,
+            "No Home Assistant entities added.",
+            { it.optString("label", "Entity") },
+            { "${it.optString("entity_id", "")} · ${it.optString("kind", "toggle")}" },
+            onDelete = { idx ->
+                haEntitiesState.removeAt(idx)
+                renderHaEntities()
+                saveJsonArray("ha_entities", haEntitiesState, "HA entities updated")
+            }
+        )
+    }
+
+    private fun renderTasks() {
+        if (!::tasksContainer.isInitialized) return
+        renderSimpleListCard(
+            tasksContainer,
+            tasksState,
+            "No tasks yet.",
+            { (if (it.optBoolean("done", false)) "[x] " else "[ ] ") + it.optString("text", "") },
+            { if (it.optBoolean("done", false)) "Tap to mark active" else "Tap to mark done" },
+            onToggle = { idx ->
+                val obj = tasksState[idx]
+                obj.put("done", !obj.optBoolean("done", false))
+                renderTasks()
+                saveJsonArray("desk_tasks", tasksState, "Task updated")
+            },
+            onDelete = { idx ->
+                tasksState.removeAt(idx)
+                renderTasks()
+                saveJsonArray("desk_tasks", tasksState, "Task removed")
+            }
+        )
+    }
+
+    private fun renderHabits() {
+        if (!::habitsContainer.isInitialized) return
+        renderSimpleListCard(
+            habitsContainer,
+            habitsState,
+            "No habits yet.",
+            { (if (it.optBoolean("today_done", false)) "[x] " else "[ ] ") + it.optString("name", "") },
+            { if (it.optBoolean("today_done", false)) "Done today · Tap to undo" else "Tap to mark done today" },
+            onToggle = { idx ->
+                val obj = habitsState[idx]
+                obj.put("today_done", !obj.optBoolean("today_done", false))
+                renderHabits()
+                saveJsonArray("desk_habits", habitsState, "Habit updated")
+            },
+            onDelete = { idx ->
+                habitsState.removeAt(idx)
+                renderHabits()
+                saveJsonArray("desk_habits", habitsState, "Habit removed")
+            }
+        )
+    }
+
+    private fun renderCalEvents() {
+        if (!::calEventsContainer.isInitialized) return
+        renderSimpleListCard(
+            calEventsContainer,
+            calEventsState,
+            "No calendar events yet.",
+            { it.optString("title", "Event") },
+            { "${it.optString("start_time", "")} - ${it.optString("end_time", "")} · ${it.optString("location", "")}" },
+            onDelete = { idx ->
+                calEventsState.removeAt(idx)
+                renderCalEvents()
+                saveJsonArray("calendar_events", calEventsState, "Event removed")
+            }
+        )
+    }
+
+    private fun showAddWorldCityDialog() {
+        if (worldCitiesState.size >= 3) {
+            Toast.makeText(this, "Maximum 3 world cities", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val presets = listOf(
+            Triple("NYC", "America/New_York", -300),
+            Triple("LDN", "Europe/London", 0),
+            Triple("BER", "Europe/Berlin", 60),
+            Triple("DXB", "Asia/Dubai", 240),
+            Triple("BLR", "Asia/Kolkata", 330),
+            Triple("SGP", "Asia/Singapore", 480),
+            Triple("TYO", "Asia/Tokyo", 540),
+            Triple("SYD", "Australia/Sydney", 600)
+        )
+        val labels = presets.map { "${it.first} (${it.second})" }.toTypedArray()
+        showChoiceDialog("Add World City", labels, 0) { which ->
+            val p = presets[which]
+            worldCitiesState.add(
+                JSONObject()
+                    .put("label", p.first)
+                    .put("timezone", p.second)
+                    .put("offset_minutes", p.third)
+                    .put("dst_rule", "none")
+            )
+            renderWorldCities()
+            saveJsonArray("world_clock_cities", worldCitiesState, "Added ${p.first}")
+        }
+    }
+
+    private fun showAddHaEntityDialog() {
+        if (haEntitiesState.size >= 6) {
+            Toast.makeText(this, "Maximum 6 HA entities", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(4))
+        }
+        val lblIn = makeInput("Label (e.g. Desk Lamp)", "", InputType.TYPE_CLASS_TEXT)
+        val idIn = makeInput("Entity ID (e.g. light.desk_lamp)", "", InputType.TYPE_CLASS_TEXT)
+        val kindIn = makeInput("Kind: toggle or sensor", "toggle", InputType.TYPE_CLASS_TEXT)
+        box.addView(lblIn)
+        box.addView(idIn)
+        box.addView(kindIn)
+        AlertDialog.Builder(this)
+            .setTitle("Add Home Assistant Entity")
+            .setView(box)
+            .setPositiveButton("Add") { _, _ ->
+                val eid = idIn.text.toString().trim()
+                if (eid.isNotEmpty()) {
+                    haEntitiesState.add(
+                        JSONObject()
+                            .put("label", lblIn.text.toString().trim().ifEmpty { eid })
+                            .put("entity_id", eid)
+                            .put("kind", if (kindIn.text.toString().trim().lowercase() == "sensor") "sensor" else "toggle")
+                            .put("unit", "")
+                    )
+                    renderHaEntities()
+                    saveJsonArray("ha_entities", haEntitiesState, "HA entity added")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAddTaskDialog() {
+        val inp = makeInput("New task...", "", InputType.TYPE_CLASS_TEXT)
+        val wrap = LinearLayout(this).apply { setPadding(dp(18), dp(10), dp(18), dp(4)); addView(inp) }
+        AlertDialog.Builder(this)
+            .setTitle("Add Desk Task")
+            .setView(wrap)
+            .setPositiveButton("Add") { _, _ ->
+                val txt = inp.text.toString().trim()
+                if (txt.isNotEmpty()) {
+                    tasksState.add(JSONObject().put("text", txt.take(60)).put("done", false))
+                    renderTasks()
+                    saveJsonArray("desk_tasks", tasksState, "Task added")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAddHabitDialog() {
+        if (habitsState.size >= 5) {
+            Toast.makeText(this, "Maximum 5 habits", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val inp = makeInput("Habit name...", "", InputType.TYPE_CLASS_TEXT)
+        val wrap = LinearLayout(this).apply { setPadding(dp(18), dp(10), dp(18), dp(4)); addView(inp) }
+        AlertDialog.Builder(this)
+            .setTitle("Add Daily Habit")
+            .setView(wrap)
+            .setPositiveButton("Add") { _, _ ->
+                val nm = inp.text.toString().trim()
+                if (nm.isNotEmpty()) {
+                    habitsState.add(JSONObject().put("name", nm.take(36)).put("today_done", false).put("history", JSONArray(listOf(false, false, false, false, false, false))))
+                    renderHabits()
+                    saveJsonArray("desk_habits", habitsState, "Habit added")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAddCalEventDialog() {
+        if (calEventsState.size >= 8) {
+            Toast.makeText(this, "Maximum 8 events", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(4))
+        }
+        val tIn = makeInput("Event title", "", InputType.TYPE_CLASS_TEXT)
+        val sIn = makeInput("Start (e.g. 14:00)", "14:00", InputType.TYPE_CLASS_TEXT)
+        val eIn = makeInput("End (e.g. 14:30)", "14:30", InputType.TYPE_CLASS_TEXT)
+        val lIn = makeInput("Location (optional)", "Desk", InputType.TYPE_CLASS_TEXT)
+        box.addView(tIn); box.addView(sIn); box.addView(eIn); box.addView(lIn)
+        AlertDialog.Builder(this)
+            .setTitle("Add Calendar Event")
+            .setView(box)
+            .setPositiveButton("Add") { _, _ ->
+                val title = tIn.text.toString().trim()
+                if (title.isNotEmpty()) {
+                    calEventsState.add(
+                        JSONObject()
+                            .put("title", title.take(50))
+                            .put("start_time", sIn.text.toString().trim())
+                            .put("end_time", eIn.text.toString().trim())
+                            .put("location", lIn.text.toString().trim())
+                    )
+                    renderCalEvents()
+                    saveJsonArray("calendar_events", calEventsState, "Event added")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun renderPrintersCards() {
+        if (!::printersListContainer.isInitialized) return
+        printersListContainer.removeAllViews()
+        if (printersState.isEmpty()) {
+            printersListContainer.addView(TextView(this).apply {
+                text = "No printers configured yet. Tap + Add 3D Printer below."
+                textSize = 13f
+                setTextColor(Color.parseColor("#64748B"))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedBox("#F8FAFC", 10f, "#E2E8F0", 1)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            })
+        } else {
+            printersState.forEachIndexed { idx, p ->
+                val pName = p.optString("name", "Printer ${idx + 1}").ifBlank { "Printer ${idx + 1}" }
+                val pModel = p.optString("model", "P1S").ifBlank { "P1S" }
+                val pIp = p.optString("ip", "")
+                val pSerial = p.optString("serial", "")
+                val pEnabled = p.optBoolean("enabled", true)
+                val hasCode = p.optString("access_code", "").isNotBlank() || p.optBoolean("has_access_code", false)
+
+                val itemBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = roundedBox("#F8FAFC", 10f, "#CBD5E1", 1)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) }
+                }
+
+                val topRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+
+                val titleCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                titleCol.addView(TextView(this).apply {
+                    text = "$pName · $pModel"
+                    textSize = 14f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.parseColor("#0F172A"))
+                })
+                val ipLabel = if (pIp.isNotBlank()) pIp else "No IP set"
+                val codeLabel = if (hasCode) "Code saved" else "No code"
+                titleCol.addView(TextView(this).apply {
+                    text = "$ipLabel · $codeLabel" + if (pSerial.isNotBlank()) " · ${pSerial.takeLast(6)}" else ""
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#64748B"))
+                })
+                topRow.addView(titleCol)
+
+                val sw = Switch(this).apply {
+                    isChecked = pEnabled
+                    setOnCheckedChangeListener { _, checked ->
+                        p.put("enabled", checked)
+                        savePrintersList("Printer updated")
+                    }
+                }
+                topRow.addView(sw)
+                itemBox.addView(topRow)
+
+                val actionRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
+                }
+                val editBtn = makeButton("Edit", "#E2E8F0", "#0F172A", heightDp = 36) {
+                    showPrinterEditDialog(idx)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+                }
+                val delBtn = makeButton("Remove", "#FEE2E2", "#B91C1C", heightDp = 36) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Remove $pName?")
+                        .setMessage("Remove this 3D printer from Kindle settings?")
+                        .setPositiveButton("Remove") { _, _ ->
+                            if (idx in printersState.indices) {
+                                printersState.removeAt(idx)
+                                renderPrintersCards()
+                                savePrintersList("Printer removed")
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                actionRow.addView(editBtn)
+                actionRow.addView(delBtn)
+                itemBox.addView(actionRow)
+                printersListContainer.addView(itemBox)
+            }
+        }
+        if (::printersAddBtn.isInitialized) {
+            printersAddBtn.visibility = if (printersState.size >= 4) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun savePrintersList(okMessage: String) {
+        val arr = JSONArray()
+        printersState.take(4).forEachIndexed { idx, src ->
+            val obj = JSONObject()
+            val id = src.optString("id", "p${idx + 1}").ifBlank { "p${idx + 1}" }
+            obj.put("id", id)
+            obj.put("enabled", src.optBoolean("enabled", true))
+            obj.put("name", src.optString("name", "Printer ${idx + 1}").ifBlank { "Printer ${idx + 1}" })
+            obj.put("model", src.optString("model", "P1S").ifBlank { "P1S" })
+            obj.put("ip", src.optString("ip", "").trim())
+            obj.put("serial", src.optString("serial", "").trim())
+            val code = src.optString("access_code", "").trim()
+            if (code.isNotEmpty()) {
+                obj.put("access_code", code)
+            }
+            arr.put(obj)
+        }
+        patchConfig(JSONObject().put("printers", arr), okMessage)
+    }
+
+    private fun showPrinterEditDialog(editIndex: Int?) {
+        val existing = if (editIndex != null && editIndex in printersState.indices) printersState[editIndex] else null
+        val models = arrayOf("P1S", "P1P", "X1C", "X1E", "A1", "A1 Mini", "P2S", "X2D", "H2D", "Custom")
+        val initialModel = existing?.optString("model", "P1S") ?: "P1S"
+        var selectedModel = if (models.contains(initialModel)) initialModel else "P1S"
+
+        val scroll = ScrollView(this)
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+        }
+        wrap.addView(makeLabel("Printer Name"))
+        val nameIn = makeInput("e.g. Bambu P1S", existing?.optString("name", "") ?: "", InputType.TYPE_CLASS_TEXT)
+        wrap.addView(nameIn)
+
+        wrap.addView(makeLabel("Model"))
+        val modelBtn = makeButton("Model: $selectedModel", "#EEF2F7", "#0F172A", heightDp = 42) {}
+        modelBtn.setOnClickListener {
+            val curIdx = models.indexOf(selectedModel).coerceAtLeast(0)
+            showChoiceDialog("Select Printer Model", models, curIdx) { which ->
+                selectedModel = models[which]
+                modelBtn.text = "Model: $selectedModel"
+            }
+        }
+        wrap.addView(modelBtn)
+
+        wrap.addView(makeLabel("LAN IP Address"))
+        val ipIn = makeInput("e.g. 192.168.1.50", existing?.optString("ip", "") ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        wrap.addView(ipIn)
+
+        wrap.addView(makeLabel("Serial Number"))
+        val serialIn = makeInput("e.g. 01P00A...", existing?.optString("serial", "") ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        wrap.addView(serialIn)
+
+        wrap.addView(makeLabel(if (existing != null) "LAN Access Code (leave blank to keep saved)" else "LAN Access Code (8 digits)"))
+        val codeIn = makeInput(if (existing != null) "Saved — leave blank to keep" else "8-digit LAN code", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        wrap.addView(codeIn)
+
+        val enabledSw = Switch(this).apply {
+            text = "Enabled"
+            isChecked = existing?.optBoolean("enabled", true) ?: true
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        wrap.addView(enabledSw)
+        scroll.addView(wrap)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (existing != null) "Edit 3D Printer" else "Add 3D Printer")
+            .setView(scroll)
+            .setPositiveButton("Save") { _, _ ->
+                val obj = JSONObject()
+                val nextId = existing?.optString("id", "")?.ifBlank { "p${System.currentTimeMillis() % 100000}" }
+                    ?: "p${System.currentTimeMillis() % 100000}"
+                obj.put("id", nextId)
+                obj.put("enabled", enabledSw.isChecked)
+                obj.put("name", nameIn.text.toString().trim().ifBlank { selectedModel })
+                obj.put("model", selectedModel)
+                obj.put("ip", ipIn.text.toString().trim())
+                obj.put("serial", serialIn.text.toString().trim())
+                val newCode = codeIn.text.toString().trim()
+                if (newCode.isNotEmpty()) {
+                    obj.put("access_code", newCode)
+                } else if (existing != null && existing.optString("access_code", "").isNotBlank()) {
+                    obj.put("access_code", existing.optString("access_code", ""))
+                }
+                if (editIndex != null && editIndex in printersState.indices) {
+                    printersState[editIndex] = obj
+                } else {
+                    printersState.add(obj)
+                }
+                renderPrintersCards()
+                savePrintersList(if (existing != null) "Printer updated" else "Printer added")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun pickHour(title: String, currentHour: Int, onPicked: (Int) -> Unit) {
@@ -1581,9 +2469,9 @@ class MainActivity : AppCompatActivity() {
             popupTimerButtons.forEach { (secs, btn) ->
                 styleSelectableBtn(btn, secs == popupSecs)
             }
-            val orient = cfg.optString("orientation", "landscape")
-            orientationButtons.forEach { (key, btn) ->
-                styleSegmentBtn(btn, key == orient)
+            val rotMode = if (cfg.has("rotation_mode")) cfg.optInt("rotation_mode", 1) else if (cfg.optString("orientation", "landscape") == "portrait") 0 else 1
+            rotationButtons.forEach { (mode, btn) ->
+                styleSelectableBtn(btn, mode == rotMode)
             }
             val tempUnit = cfg.optString("temp_unit", "celsius")
             tempUnitButtons.forEach { (key, btn) ->
@@ -1616,10 +2504,20 @@ class MainActivity : AppCompatActivity() {
             valueBinders["clock_frame_style"]?.text = frameStyles.firstOrNull { it.first == frameKey }?.second ?: frameKey
             val defPanel = cfg.optString("default_right_panel", "weather")
             valueBinders["default_right_panel"]?.text = panelNames.firstOrNull { it.first == defPanel }?.second ?: defPanel
+            val presetKey = cfg.optString("art_frame_preset", "fuji")
+            valueBinders["art_frame_preset"]?.text = artPresets.firstOrNull { it.first == presetKey }?.second ?: presetKey
+            val filterKey = cfg.optString("art_frame_filter_mode", "dither")
+            valueBinders["art_frame_filter_mode"]?.text = artFilters.firstOrNull { it.first == filterKey }?.second ?: filterKey
+            val posKey = cfg.optString("art_frame_clock_pos", "bottom-right")
+            valueBinders["art_frame_clock_pos"]?.text = artClockPositions.firstOrNull { it.first == posKey }?.second ?: posKey
+            val qCat = cfg.optString("quote_category", "stoic")
+            valueBinders["quote_category"]?.text = quoteCategories.firstOrNull { it.first == qCat }?.second ?: qCat
 
             valueBinders["full_refresh_minutes"]?.text = "${cfg.optInt("full_refresh_minutes", 15)} min"
             valueBinders["night_start_hour"]?.text = String.format("%02d:00", cfg.optInt("night_start_hour", 22))
             valueBinders["night_end_hour"]?.text = String.format("%02d:00", cfg.optInt("night_end_hour", 6))
+            valueBinders["day_frontlight"]?.text = "${cfg.optInt("day_frontlight", 10)} / 24"
+            valueBinders["night_frontlight"]?.text = "${cfg.optInt("night_frontlight", 2)} / 24"
             valueBinders["battery_saver_threshold"]?.text = "${cfg.optInt("battery_saver_threshold", 20)}%"
             valueBinders["notifications_expire_minutes"]?.text = "${cfg.optInt("notifications_expire_minutes", 30)} min"
             valueBinders["phone_battery_low_threshold"]?.text = "${cfg.optInt("phone_battery_low_threshold", 15)}%"
@@ -1628,12 +2526,67 @@ class MainActivity : AppCompatActivity() {
             valueBinders["wellness_end_hour"]?.text = String.format("%02d:00", cfg.optInt("wellness_end_hour", 21))
             valueBinders["weather_refresh_minutes"]?.text = "${cfg.optInt("weather_refresh_minutes", 30)} min"
             valueBinders["auto_cycle_seconds"]?.text = "${cfg.optInt("auto_cycle_seconds", 60)}s"
+            valueBinders["printer_refresh_seconds"]?.text = "${cfg.optInt("printer_refresh_seconds", 30)}s"
+            valueBinders["focus_minutes"]?.text = "${cfg.optInt("focus_minutes", 25)} min"
+            valueBinders["focus_break_minutes"]?.text = "${cfg.optInt("focus_break_minutes", 5)} min"
+
+            fun copyJsonList(key: String, target: MutableList<JSONObject>, maxItems: Int) {
+                target.clear()
+                val arr = cfg.optJSONArray(key)
+                if (arr != null) {
+                    for (i in 0 until minOf(arr.length(), maxItems)) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        target.add(JSONObject(obj.toString()))
+                    }
+                }
+            }
+            copyJsonList("world_clock_cities", worldCitiesState, 3)
+            renderWorldCities()
+            copyJsonList("ha_entities", haEntitiesState, 6)
+            renderHaEntities()
+            copyJsonList("desk_tasks", tasksState, 20)
+            renderTasks()
+            copyJsonList("desk_habits", habitsState, 5)
+            renderHabits()
+            copyJsonList("calendar_events", calEventsState, 8)
+            renderCalEvents()
+
+            val nextPrinters = mutableListOf<JSONObject>()
+            val pArr = cfg.optJSONArray("printers")
+            if (pArr != null && pArr.length() > 0) {
+                for (i in 0 until minOf(pArr.length(), 4)) {
+                    val item = pArr.optJSONObject(i) ?: continue
+                    val copy = JSONObject(item.toString())
+                    nextPrinters.add(copy)
+                }
+            } else if (cfg.optString("printer1_ip", "").isNotBlank()) {
+                nextPrinters.add(
+                    JSONObject()
+                        .put("id", "p1")
+                        .put("enabled", cfg.optBoolean("printer1_enabled", true))
+                        .put("name", cfg.optString("printer1_name", "Printer 1"))
+                        .put("model", cfg.optString("printer1_model", "P1S"))
+                        .put("ip", cfg.optString("printer1_ip", ""))
+                        .put("serial", cfg.optString("printer1_serial", ""))
+                )
+            }
+            printersState = nextPrinters
+            renderPrintersCards()
 
             if (!noteInput.hasFocus()) noteInput.setText(cfg.optString("desk_note_text", ""))
+            if (!giantTitleInput.hasFocus()) giantTitleInput.setText(cfg.optString("giant_sticky_title", ""))
+            if (!giantSubtitleInput.hasFocus()) giantSubtitleInput.setText(cfg.optString("giant_sticky_subtitle", ""))
             if (!cityInput.hasFocus()) cityInput.setText(cfg.optString("city_name", ""))
+            if (!cityShortInput.hasFocus()) cityShortInput.setText(cfg.optString("city_short", ""))
             if (!latInput.hasFocus() && cfg.has("latitude")) latInput.setText(cfg.optDouble("latitude", 0.0).toString())
             if (!lonInput.hasFocus() && cfg.has("longitude")) lonInput.setText(cfg.optDouble("longitude", 0.0).toString())
             if (!wellnessTextInput.hasFocus()) wellnessTextInput.setText(cfg.optString("wellness_custom_text", ""))
+            if (!artCaptionInput.hasFocus()) artCaptionInput.setText(cfg.optString("art_frame_caption", ""))
+            if (!notifyTokenInput.hasFocus()) notifyTokenInput.setText(cfg.optString("notifications_token", ""))
+            if (!customQuoteTextInput.hasFocus()) customQuoteTextInput.setText(cfg.optString("custom_quote_text", ""))
+            if (!customQuoteAuthorInput.hasFocus()) customQuoteAuthorInput.setText(cfg.optString("custom_quote_author", ""))
+            if (!haUrlInput.hasFocus()) haUrlInput.setText(cfg.optString("ha_url", ""))
+            if (!haTokenInput.hasFocus()) haTokenInput.setText(cfg.optString("ha_token", ""))
         } finally {
             isSyncingUi = false
         }
